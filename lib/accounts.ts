@@ -1,0 +1,198 @@
+import "server-only";
+import { and, eq, gt, isNull, ne, sql } from "drizzle-orm";
+import { headers } from "next/headers";
+import { z } from "zod";
+import { audit } from "@/lib/audit";
+import { ACTIVATION_TTL_MS } from "@/lib/auth/constants";
+import { hashPassword, PASSWORD_MIN_LENGTH } from "@/lib/auth/password";
+import { revokeAllSessions, type SessionUser } from "@/lib/auth/session";
+import { generateToken, hashToken } from "@/lib/auth/tokens";
+import { can } from "@/lib/auth/permissions";
+import { db, type Tx } from "@/lib/db";
+import { accountTokens, users, userRole, type AccountStatus, type UserRole } from "@/lib/db/schema";
+
+export class AccountError extends Error {}
+
+export const newAccountSchema = z.object({
+  name: z.string().trim().min(2, "Nom trop court.").max(120),
+  email: z.email("Adresse e-mail invalide.").trim().toLowerCase().max(254),
+  role: z.enum(userRole.enumValues),
+});
+
+export const passwordSchema = z
+  .string()
+  .min(PASSWORD_MIN_LENGTH, `Au moins ${PASSWORD_MIN_LENGTH} caractères.`)
+  .max(200);
+
+async function appOrigin() {
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, "");
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host");
+  const proto = h.get("x-forwarded-proto") ?? "http";
+  return `${proto}://${host}`;
+}
+
+async function issueActivationToken(tx: Tx, userId: string, createdBy: string | null) {
+  // Un seul lien valide à la fois : les précédents sont invalidés.
+  await tx
+    .update(accountTokens)
+    .set({ usedAt: new Date() })
+    .where(and(eq(accountTokens.userId, userId), isNull(accountTokens.usedAt)));
+  const token = generateToken();
+  await tx.insert(accountTokens).values({
+    tokenHash: hashToken(token),
+    userId,
+    purpose: "activation",
+    expiresAt: new Date(Date.now() + ACTIVATION_TTL_MS),
+    createdBy,
+  });
+  return `${await appOrigin()}/activation/${token}`;
+}
+
+function assertCanManage(actor: SessionUser) {
+  if (!can(actor.role, "accounts.manage")) throw new AccountError("Accès refusé.");
+}
+
+/** Crée un compte « invité » et renvoie un lien d'activation à usage unique (72 h). */
+export async function createAccount(actor: SessionUser, input: z.infer<typeof newAccountSchema>) {
+  assertCanManage(actor);
+  return db.transaction(async (tx) => {
+    const [existing] = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(sql`lower(${users.email}) = ${input.email}`)
+      .limit(1);
+    if (existing) throw new AccountError("Un compte existe déjà avec cette adresse e-mail.");
+
+    const [user] = await tx
+      .insert(users)
+      .values({ name: input.name, email: input.email, role: input.role, status: "invited" })
+      .returning({ id: users.id });
+    const link = await issueActivationToken(tx, user.id, actor.id);
+    await audit(
+      { actorId: actor.id, action: "account.created", entityType: "user", entityId: user.id, metadata: { role: input.role } },
+      tx,
+    );
+    return { userId: user.id, activationLink: link };
+  });
+}
+
+export async function regenerateActivationLink(actor: SessionUser, userId: string) {
+  assertCanManage(actor);
+  return db.transaction(async (tx) => {
+    const [user] = await tx.select({ status: users.status }).from(users).where(eq(users.id, userId));
+    if (!user) throw new AccountError("Compte introuvable.");
+    if (user.status !== "invited") throw new AccountError("Ce compte est déjà activé.");
+    const link = await issueActivationToken(tx, userId, actor.id);
+    await audit({ actorId: actor.id, action: "account.activation_link_regenerated", entityType: "user", entityId: userId }, tx);
+    return link;
+  });
+}
+
+/** Vérifie qu'un lien d'activation est valide, sans le consommer. */
+export async function findValidActivation(token: string) {
+  const [row] = await db
+    .select({ userId: users.id, name: users.name, email: users.email })
+    .from(accountTokens)
+    .innerJoin(users, eq(users.id, accountTokens.userId))
+    .where(
+      and(
+        eq(accountTokens.tokenHash, hashToken(token)),
+        eq(accountTokens.purpose, "activation"),
+        isNull(accountTokens.usedAt),
+        gt(accountTokens.expiresAt, new Date()),
+        eq(users.status, "invited"),
+      ),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
+export async function activateAccount(token: string, password: string) {
+  const passwordHash = await hashPassword(password);
+  return db.transaction(async (tx) => {
+    // Consommation atomique : un lien ne sert qu'une fois, même en cas de double envoi.
+    const [consumed] = await tx
+      .update(accountTokens)
+      .set({ usedAt: new Date() })
+      .where(
+        and(
+          eq(accountTokens.tokenHash, hashToken(token)),
+          eq(accountTokens.purpose, "activation"),
+          isNull(accountTokens.usedAt),
+          gt(accountTokens.expiresAt, new Date()),
+        ),
+      )
+      .returning({ userId: accountTokens.userId });
+    if (!consumed) throw new AccountError("Ce lien d'activation est invalide ou expiré.");
+
+    const [user] = await tx
+      .update(users)
+      .set({ passwordHash, status: "active" })
+      .where(and(eq(users.id, consumed.userId), eq(users.status, "invited")))
+      .returning({ id: users.id });
+    if (!user) throw new AccountError("Ce compte ne peut pas être activé.");
+
+    await audit({ actorId: user.id, action: "account.activated", entityType: "user", entityId: user.id }, tx);
+    return user.id;
+  });
+}
+
+/** Garde : il doit toujours rester au moins un Super Admin actif en dehors de `userId`. */
+async function assertAnotherActiveSuperAdmin(tx: Tx, userId: string) {
+  // Verrou des lignes Super Admin pour éviter deux rétrogradations simultanées.
+  const others = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.role, "super_admin"), eq(users.status, "active"), ne(users.id, userId)))
+    .for("update");
+  if (others.length === 0) {
+    throw new AccountError("Opération refusée : ce compte est le dernier Super Admin actif.");
+  }
+}
+
+export async function setAccountStatus(
+  actor: SessionUser,
+  userId: string,
+  status: Extract<AccountStatus, "active" | "suspended" | "revoked">,
+) {
+  assertCanManage(actor);
+  if (userId === actor.id && status !== "active") {
+    throw new AccountError("Vous ne pouvez pas suspendre ou révoquer votre propre compte.");
+  }
+  await db.transaction(async (tx) => {
+    const [target] = await tx.select().from(users).where(eq(users.id, userId)).for("update");
+    if (!target) throw new AccountError("Compte introuvable.");
+    if (target.status === "revoked") throw new AccountError("Un compte révoqué ne peut plus être modifié.");
+    if (status === "active" && target.status === "invited") {
+      throw new AccountError("Ce compte doit d'abord être activé par son titulaire.");
+    }
+    if (target.role === "super_admin" && status !== "active") {
+      await assertAnotherActiveSuperAdmin(tx, userId);
+    }
+    await tx.update(users).set({ status }).where(eq(users.id, userId));
+    await audit(
+      { actorId: actor.id, action: `account.${status}`, entityType: "user", entityId: userId, metadata: { from: target.status } },
+      tx,
+    );
+  });
+  if (status !== "active") await revokeAllSessions(userId);
+}
+
+export async function changeRole(actor: SessionUser, userId: string, role: UserRole) {
+  assertCanManage(actor);
+  if (role === "super_admin" && !can(actor.role, "roles.grantSuperAdmin")) throw new AccountError("Accès refusé.");
+  await db.transaction(async (tx) => {
+    const [target] = await tx.select().from(users).where(eq(users.id, userId)).for("update");
+    if (!target) throw new AccountError("Compte introuvable.");
+    if (target.role === role) return;
+    if (target.role === "super_admin") await assertAnotherActiveSuperAdmin(tx, userId);
+    await tx.update(users).set({ role }).where(eq(users.id, userId));
+    await audit(
+      { actorId: actor.id, action: "account.role_changed", entityType: "user", entityId: userId, metadata: { from: target.role, to: role } },
+      tx,
+    );
+  });
+  // Les droits changent : on force une reconnexion.
+  await revokeAllSessions(userId);
+}

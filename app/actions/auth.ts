@@ -1,0 +1,90 @@
+"use server";
+
+import { eq, sql } from "drizzle-orm";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { AccountError, activateAccount, passwordSchema } from "@/lib/accounts";
+import { audit } from "@/lib/audit";
+import { HOME_PATH, LOGIN_PATH } from "@/lib/auth/constants";
+import { getDummyHash, verifyPassword } from "@/lib/auth/password";
+import { isLoginBlocked, recordLoginAttempt } from "@/lib/auth/rate-limit";
+import { createSession, destroySession, getCurrentUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { users } from "@/lib/db/schema";
+import { clearPresence } from "@/lib/presence-service";
+import { getRequestMeta } from "@/lib/request-meta";
+
+export type FormState = { error?: string; fieldErrors?: Record<string, string[] | undefined> } | undefined;
+
+const loginSchema = z.object({
+  email: z.email("Adresse e-mail invalide.").trim().toLowerCase().max(254),
+  password: z.string().min(1, "Mot de passe requis.").max(200),
+});
+
+const GENERIC_LOGIN_ERROR = "Adresse e-mail ou mot de passe incorrect.";
+
+export async function login(_prev: FormState, formData: FormData): Promise<FormState> {
+  const parsed = loginSchema.safeParse({ email: formData.get("email"), password: formData.get("password") });
+  if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors };
+  const { email, password } = parsed.data;
+  const { ip } = await getRequestMeta();
+
+  if (await isLoginBlocked(email, ip)) {
+    return { error: "Trop de tentatives. Réessayez dans 15 minutes." };
+  }
+
+  const [user] = await db
+    .select({ id: users.id, passwordHash: users.passwordHash, status: users.status })
+    .from(users)
+    .where(sql`lower(${users.email}) = ${email}`)
+    .limit(1);
+
+  // Vérification systématique (hash factice si compte inconnu) : temps de réponse constant.
+  const valid = await verifyPassword(password, user?.passwordHash ?? (await getDummyHash()));
+  const ok = Boolean(user) && valid && user!.status === "active";
+  await recordLoginAttempt(email, ip, ok);
+
+  if (!ok) return { error: GENERIC_LOGIN_ERROR };
+
+  await createSession(user!.id);
+  await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user!.id));
+  await audit({ actorId: user!.id, action: "auth.login", entityType: "user", entityId: user!.id });
+  redirect(HOME_PATH);
+}
+
+export async function logout() {
+  const user = await getCurrentUser();
+  if (user) {
+    await audit({ actorId: user.id, action: "auth.logout", entityType: "user", entityId: user.id });
+    // La présence disparaît immédiatement, sans attendre l'expiration.
+    await clearPresence(db, user);
+  }
+  await destroySession();
+  redirect(LOGIN_PATH);
+}
+
+const activationSchema = z
+  .object({
+    token: z.string().min(20).max(100),
+    password: passwordSchema,
+    confirm: z.string(),
+  })
+  .refine((d) => d.password === d.confirm, { path: ["confirm"], message: "Les mots de passe ne correspondent pas." });
+
+export async function activate(_prev: FormState, formData: FormData): Promise<FormState> {
+  const parsed = activationSchema.safeParse({
+    token: formData.get("token"),
+    password: formData.get("password"),
+    confirm: formData.get("confirm"),
+  });
+  if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors };
+
+  try {
+    const userId = await activateAccount(parsed.data.token, parsed.data.password);
+    await createSession(userId);
+  } catch (e) {
+    if (e instanceof AccountError) return { error: e.message };
+    throw e;
+  }
+  redirect(HOME_PATH);
+}

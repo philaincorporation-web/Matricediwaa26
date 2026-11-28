@@ -1,0 +1,306 @@
+"use client";
+
+import Link from "next/link";
+import { useActionState, useEffect, useRef, useState } from "react";
+import { DotScale } from "@/components/dot-scale";
+import { computeEvaluation, formatPoints, type Scores } from "@/lib/scoring/compute";
+import { SCALE, type Criterion } from "@/lib/scoring/matrix";
+import { saveEvaluationAction } from "./actions";
+
+type Status = "todo" | "draft" | "submitted" | "resubmitted" | "reopened";
+
+const STATUS_PILL: Record<Status, { label: string; className: string }> = {
+  todo: { label: "À évaluer", className: "bg-ground text-muted" },
+  draft: { label: "Brouillon", className: "bg-champagne text-gold-ink" },
+  reopened: { label: "Rouverte pour correction", className: "bg-champagne text-gold-ink" },
+  submitted: { label: "Soumise", className: "bg-success/10 text-success" },
+  resubmitted: { label: "Corrigée et resoumise", className: "bg-success/10 text-success" },
+};
+
+const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Africa/Libreville" });
+
+export function EvaluationForm({
+  nominationId,
+  nomineeName,
+  criteria,
+  initialScores,
+  initialComment,
+  status,
+  submittedAt,
+  officialTotal,
+  blockedReason,
+  readOnlyForStaff,
+  nextHref,
+  commentMax,
+  consultation,
+}: {
+  nominationId: string;
+  nomineeName: string;
+  criteria: Criterion[];
+  initialScores: Scores;
+  initialComment: string;
+  status: Status;
+  submittedAt: string | null;
+  officialTotal: number | null;
+  blockedReason: string | null;
+  readOnlyForStaff: boolean;
+  nextHref: string;
+  commentMax: number;
+  /** Consultation du dossier : recommandée, jamais bloquante. */
+  consultation: { available: boolean; total: number; opened: number; ficheOpened: boolean; consulted: boolean };
+}) {
+  const [scores, setScores] = useState<Scores>(initialScores);
+  const [comment, setComment] = useState(initialComment);
+  const [dirty, setDirty] = useState(false);
+  const [state, action, pending] = useActionState(saveEvaluationAction, undefined);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  const locked = status === "submitted" || status === "resubmitted";
+  const editable = !locked && !blockedReason && !readOnlyForStaff;
+  const preview = computeEvaluation(scores, criteria);
+
+  // Après un enregistrement réussi, la page est rafraîchie par le serveur : on lève l'alerte de sortie.
+  const [lastSavedAt, setLastSavedAt] = useState<number | undefined>();
+  if (state?.saved && state.at !== lastSavedAt) {
+    setLastSavedAt(state.at);
+    setDirty(false);
+  }
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const pill = STATUS_PILL[status];
+
+  return (
+    <form id="evaluation-form" action={action} className="min-w-0 space-y-4">
+      <input type="hidden" name="nominationId" value={nominationId} />
+
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="eyebrow">Grille d&apos;évaluation</p>
+          <h2 className="mt-1 text-2xl font-bold">Notez chaque critère de 1 à 5</h2>
+        </div>
+        {!readOnlyForStaff && <span className={`pill ${pill.className}`}>{pill.label}</span>}
+      </header>
+
+      {readOnlyForStaff && (
+        <Notice tone="info">
+          La saisie des notes est réservée aux membres du jury. Les évaluations individuelles ne sont pas consultables
+          depuis cette fiche.
+        </Notice>
+      )}
+      {!readOnlyForStaff && blockedReason && !locked && <Notice tone="info">{blockedReason}</Notice>}
+      {locked && submittedAt && (
+        <Notice tone="success">
+          Évaluation soumise le {dateFormat.format(new Date(submittedAt))}. Elle est verrouillée : une correction ne peut
+          passer que par une réouverture motivée de l&apos;organisation.
+        </Notice>
+      )}
+      {status === "reopened" && (
+        <Notice tone="info">
+          L&apos;organisation a rouvert cette évaluation pour correction. Modifiez vos notes puis soumettez-la à nouveau.
+        </Notice>
+      )}
+      {editable && consultation.available && !consultation.consulted && (
+        <Notice tone="info">
+          Recommandation : consultez le dossier de candidature ci-dessus (fiche technique
+          {consultation.total > 0 ? ` et ${consultation.total} pièce${consultation.total > 1 ? "s" : ""} justificative${consultation.total > 1 ? "s" : ""}` : ""}) avant de noter.
+        </Notice>
+      )}
+      {state?.error && <Notice tone="danger">{state.error}</Notice>}
+      {state?.saved === "draft" && !state.error && !dirty && <Notice tone="success">Brouillon enregistré.</Notice>}
+      {state?.saved === "submitted" && state.alreadySubmitted && (
+        <Notice tone="info">Cette évaluation avait déjà été soumise : rien n&apos;a été modifié.</Notice>
+      )}
+
+      {!readOnlyForStaff && (
+        <ol className="space-y-3">
+          {criteria.map((c, i) => {
+            const line = preview.lines.find((l) => l.code === c.code);
+            return (
+              <li key={c.code} className="card p-5">
+                <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+                  <div className="min-w-0 flex-1 basis-72">
+                    <p className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs font-bold text-gold-ink tabular-nums">{i + 1}.</span>
+                      <span className="font-bold">{c.label}</span>
+                      <span className="pill bg-ground !px-2 !py-0 text-muted">{c.weight} %</span>
+                      {c.code === "specific" && <span className="pill bg-champagne !px-2 !py-0 text-gold-ink">Spécifique</span>}
+                    </p>
+                    <p className="mt-1 text-sm text-muted">{c.description}</p>
+                  </div>
+                  <div className="flex items-start gap-4">
+                    <DotScale
+                      name={`score_${c.code}`}
+                      label={`Note pour ${c.label}`}
+                      value={scores[c.code]}
+                      disabled={!editable}
+                      onChange={(v) => {
+                        setScores((s) => ({ ...s, [c.code]: v }));
+                        setDirty(true);
+                      }}
+                    />
+                    <p className="w-16 pt-3 text-right text-sm font-bold tabular-nums" aria-label={`Score pondéré ${c.label}`}>
+                      {line ? formatPoints(line.weighted) : "—"}
+                      <span className="block text-[0.6875rem] font-medium text-muted">/ {c.weight}</span>
+                    </p>
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+
+      {!readOnlyForStaff && (
+        <div className="card p-5">
+          <label htmlFor="comment" className="text-sm font-semibold">
+            Commentaire <span className="font-normal text-muted">(facultatif)</span>
+          </label>
+          <p className="text-xs text-muted">Visible uniquement par vous, puis par l&apos;organisation lors du dépouillement.</p>
+          <textarea
+            id="comment"
+            name="comment"
+            rows={3}
+            maxLength={commentMax}
+            disabled={!editable}
+            value={comment}
+            onChange={(e) => {
+              setComment(e.target.value);
+              setDirty(true);
+            }}
+            className="field mt-2 resize-y"
+          />
+        </div>
+      )}
+
+      {!readOnlyForStaff && (
+        // Barre de synthèse collante : total indicatif et actions toujours visibles, y compris sur mobile.
+        <div className="sticky bottom-3 z-20 flex flex-wrap items-center gap-4 rounded-[1.75rem] bg-night p-4 pl-6 text-white shadow-[0_12px_32px_-12px_rgb(2_31_34/0.6)]">
+          <div className="mr-auto">
+            <p className="text-[0.6875rem] font-semibold uppercase tracking-wider text-gold">
+              {locked ? "Total officiel" : "Total indicatif"}
+            </p>
+            <p className="text-3xl font-extrabold tabular-nums" aria-live="polite">
+              {formatPoints(locked && officialTotal !== null ? officialTotal : preview.total)}
+              <span className="text-base font-semibold text-white/60"> / 100</span>
+            </p>
+            {!locked && (
+              <p className="text-xs text-white/70">
+                {preview.complete
+                  ? "Les cinq critères sont notés."
+                  : `${preview.missing.length} critère${preview.missing.length > 1 ? "s" : ""} à noter`}
+              </p>
+            )}
+          </div>
+
+          {editable && (
+            <>
+              <button
+                type="submit"
+                name="intent"
+                value="draft"
+                disabled={pending || !dirty}
+                className="btn bg-white/10 text-white hover:bg-white/20"
+              >
+                {pending ? "Enregistrement…" : "Enregistrer le brouillon"}
+              </button>
+              <button
+                type="button"
+                disabled={pending || !preview.complete}
+                onClick={() => dialogRef.current?.showModal()}
+                className="btn btn-gold"
+              >
+                Vérifier et soumettre
+              </button>
+            </>
+          )}
+          {locked && (
+            <Link href={nextHref} className="btn btn-gold">
+              Nomination suivante →
+            </Link>
+          )}
+        </div>
+      )}
+
+      {/* Confirmation avant la soumission définitive. */}
+      <dialog
+        ref={dialogRef}
+        aria-labelledby="confirm-title"
+        className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-[1.5rem] bg-card p-0 text-ink backdrop:bg-night/60"
+      >
+        <div className="p-6">
+          <p className="eyebrow">Confirmation</p>
+          <h3 id="confirm-title" className="mt-1 text-lg font-bold">
+            Soumettre l&apos;évaluation de {nomineeName} ?
+          </h3>
+          <ul className="mt-4 divide-y divide-line text-sm">
+            {criteria.map((c) => {
+              const line = preview.lines.find((l) => l.code === c.code);
+              const label = SCALE.find((s) => s.value === line?.score)?.label;
+              return (
+                <li key={c.code} className="flex items-center justify-between gap-3 py-2">
+                  <span className="min-w-0 truncate">{c.label}</span>
+                  <span className="shrink-0 text-right tabular-nums">
+                    <strong>{line?.score ?? "—"}/5</strong>
+                    <span className="ml-2 text-xs text-muted">{label}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-4 flex items-baseline justify-between rounded-xl bg-ground px-4 py-3">
+            <span className="text-sm font-semibold">Total</span>
+            <span className="text-2xl font-extrabold tabular-nums">{formatPoints(preview.total)} / 100</span>
+          </p>
+          {consultation.available && (
+            <p className={`mt-3 rounded-xl px-4 py-2 text-xs font-medium ${consultation.consulted ? "bg-success/10 text-success" : "bg-champagne text-ink"}`}>
+              {consultation.consulted
+                ? `Dossier consulté${consultation.total > 0 ? ` · ${consultation.opened}/${consultation.total} pièce(s) ouverte(s)` : ""}.`
+                : "Vous n'avez ouvert ni la fiche technique ni les pièces justificatives. Vous pouvez soumettre, mais leur consultation est recommandée."}
+            </p>
+          )}
+          <p className="mt-3 text-xs text-muted">
+            Après soumission, l&apos;évaluation est verrouillée. Le total officiel est recalculé par le serveur.
+          </p>
+          <div className="mt-6 flex justify-end gap-2">
+            <button type="button" onClick={() => dialogRef.current?.close()} className="btn btn-ghost">
+              Revenir
+            </button>
+            <button
+              type="submit"
+              form="evaluation-form"
+              name="intent"
+              value="submit"
+              disabled={pending}
+              onClick={() => {
+                // Laisse le formulaire partir avant de fermer la boîte de dialogue.
+                setTimeout(() => dialogRef.current?.close(), 0);
+              }}
+              className="btn btn-primary"
+            >
+              {pending ? "Soumission…" : "Confirmer la soumission"}
+            </button>
+          </div>
+        </div>
+      </dialog>
+    </form>
+  );
+}
+
+function Notice({ tone, children }: { tone: "info" | "success" | "danger"; children: React.ReactNode }) {
+  const styles = {
+    info: "bg-champagne text-ink",
+    success: "bg-success/10 text-success",
+    danger: "bg-danger/10 text-danger",
+  }[tone];
+  return (
+    <p role={tone === "danger" ? "alert" : "status"} className={`rounded-2xl px-5 py-3 text-sm font-medium ${styles}`}>
+      {children}
+    </p>
+  );
+}

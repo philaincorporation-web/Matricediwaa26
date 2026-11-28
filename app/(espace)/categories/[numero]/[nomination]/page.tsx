@@ -1,0 +1,182 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { Avatar } from "@/components/avatar";
+import { SkeletonBlock } from "@/components/page-header";
+import { requireUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { accessMessage, COMMENT_MAX, loadEvaluationContext } from "@/lib/evaluation-service";
+import { ownRecusal, RECUSAL_REASON_MAX, RECUSAL_REASON_MIN } from "@/lib/recusal-service";
+import { consultationSummary, getDossier } from "@/lib/dossier-service";
+import { DossierPanel } from "./dossier-panel";
+import { EvaluationForm } from "./evaluation-form";
+import { RecusalPanel } from "./recusal-panel";
+
+export const metadata: Metadata = { title: "Évaluation" };
+
+type Params = PageProps<"/categories/[numero]/[nomination]">["params"];
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export default function EvaluationPage({ params }: PageProps<"/categories/[numero]/[nomination]">) {
+  return (
+    <Suspense
+      fallback={
+        <div className="grid gap-6 xl:grid-cols-[20rem_1fr]">
+          <SkeletonBlock className="h-80" />
+          <SkeletonBlock className="h-[36rem]" />
+        </div>
+      }
+    >
+      <Evaluation params={params} />
+    </Suspense>
+  );
+}
+
+async function Evaluation({ params }: { params: Params }) {
+  const { numero, nomination } = await params;
+  const number = Number(numero);
+  if (!Number.isInteger(number) || number < 1 || number > 99 || !UUID.test(nomination)) notFound();
+
+  const user = await requireUser();
+  const ctx = await loadEvaluationContext(db, user, number, nomination);
+  if (!ctx) notFound();
+
+  const { category, nominee } = ctx;
+  const categoryLabel = `Catégorie ${String(category.number).padStart(2, "0")}`;
+  const isJuror = user.role === "juror";
+  const [recusal, dossier] = await Promise.all([
+    isJuror ? ownRecusal(db, user, ctx.nominationId) : null,
+    getDossier(db, user, ctx.nominationId),
+  ]);
+  const consultation = consultationSummary(dossier);
+  const evaluationStatus = ctx.evaluation?.status ?? null;
+  const canDeclareRecusal =
+    isJuror &&
+    (ctx.campaign.status === "preparation" || ctx.campaign.status === "open") &&
+    (evaluationStatus === null || evaluationStatus === "draft");
+
+  return (
+    <>
+      <nav aria-label="Fil d'Ariane" className="mb-4 flex flex-wrap items-center gap-1 text-xs font-medium text-muted">
+        <Link href="/categories" className="hover:underline">
+          Catégories
+        </Link>
+        <span aria-hidden>/</span>
+        <Link href={`/categories/${category.number}`} className="hover:underline">
+          {categoryLabel}
+        </Link>
+        <span aria-hidden>/</span>
+        <span className="text-ink">{nominee.displayName}</span>
+      </nav>
+
+      <div className="grid gap-6 xl:grid-cols-[20rem_1fr]">
+        {/* Fiche de la nominée : uniquement les informations présentes dans la source. */}
+        <aside className="space-y-4 xl:sticky xl:top-10 xl:self-start">
+          <section className="card p-6">
+            <div className="flex flex-col items-center text-center">
+              <Avatar name={nominee.displayName} src={nominee.photoUrl} size={112} color />
+              <p className="eyebrow mt-4">{categoryLabel}</p>
+              <h1 className="mt-1 text-xl font-bold">{nominee.displayName}</h1>
+              {nominee.headline && <p className="mt-1 text-sm text-muted">{nominee.headline}</p>}
+              {(dossier?.structure ?? nominee.organization) && (
+                <p className="text-sm text-muted">{dossier?.structure ?? nominee.organization}</p>
+              )}
+              {ctx.externalCode && <span className="pill mt-2 bg-ground font-mono text-muted">{ctx.externalCode}</span>}
+            </div>
+
+            {nominee.bio && <p className="mt-5 whitespace-pre-line text-sm leading-relaxed">{nominee.bio}</p>}
+
+            {ctx.links.length > 0 && (
+              <ul className="mt-5 space-y-2">
+                {ctx.links.map((l) => (
+                  <li key={l.id}>
+                    <a
+                      href={l.url}
+                      target="_blank"
+                      rel="noopener noreferrer nofollow"
+                      className="flex items-center justify-between rounded-full bg-ground px-4 py-2 text-sm font-semibold hover:bg-sand"
+                    >
+                      <span className="capitalize">{l.type}</span>
+                      <span aria-hidden>↗</span>
+                      <span className="sr-only">(nouvel onglet)</span>
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="card p-5 text-sm">
+            <p className="font-semibold">{category.name}</p>
+            {ctx.otherCategories.length > 0 && (
+              <div className="mt-3">
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted">Également nommée en</p>
+                <ul className="mt-1 space-y-1 text-muted">
+                  {ctx.otherCategories.map((c) => (
+                    <li key={c.number}>
+                      {String(c.number).padStart(2, "0")} · {c.name}
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-2 text-xs text-muted">Chaque catégorie est évaluée séparément.</p>
+              </div>
+            )}
+            <div className="mt-4 flex items-center justify-between gap-2 border-t border-line pt-4 text-xs font-semibold">
+              {ctx.previous ? (
+                <Link href={`/categories/${category.number}/${ctx.previous.id}`} className="hover:underline">
+                  ← Précédente
+                </Link>
+              ) : (
+                <span />
+              )}
+              <span className="text-muted tabular-nums">
+                {ctx.position.index} / {ctx.position.total}
+              </span>
+              {ctx.next ? (
+                <Link href={`/categories/${category.number}/${ctx.next.id}`} className="hover:underline">
+                  Suivante →
+                </Link>
+              ) : (
+                <span />
+              )}
+            </div>
+          </section>
+
+          {isJuror && (
+            <RecusalPanel
+              nominationId={ctx.nominationId}
+              nomineeName={nominee.displayName}
+              recusal={recusal ? { reason: recusal.reason, createdAt: recusal.createdAt.toISOString() } : null}
+              canDeclare={canDeclareRecusal}
+              hasDraft={evaluationStatus === "draft"}
+              reasonMin={RECUSAL_REASON_MIN}
+              reasonMax={RECUSAL_REASON_MAX}
+            />
+          )}
+        </aside>
+
+        <div className="min-w-0 space-y-6">
+        <DossierPanel nominationId={ctx.nominationId} dossier={dossier} />
+        <EvaluationForm
+          consultation={consultation}
+          key={`${ctx.nominationId}-${ctx.evaluation?.status ?? "none"}`}
+          nominationId={ctx.nominationId}
+          nomineeName={nominee.displayName}
+          criteria={ctx.criteria}
+          initialScores={ctx.scores}
+          initialComment={ctx.evaluation?.comment ?? ""}
+          status={(ctx.evaluation?.status as "draft" | "submitted" | "resubmitted" | "reopened" | undefined) ?? "todo"}
+          submittedAt={ctx.evaluation?.submittedAt?.toISOString() ?? null}
+          officialTotal={ctx.evaluation?.totalScore ?? null}
+          blockedReason={isJuror ? accessMessage(ctx.access) : null}
+          readOnlyForStaff={!isJuror}
+          nextHref={ctx.next ? `/categories/${category.number}/${ctx.next.id}` : `/categories/${category.number}`}
+          commentMax={COMMENT_MAX}
+        />
+        </div>
+      </div>
+    </>
+  );
+}

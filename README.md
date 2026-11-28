@@ -1,36 +1,76 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Espace jury — DIWAA 2026
 
-## Getting Started
+Application de notation du jury des DIGIEWOMEN Awards Africa 2026 (4ᵉ édition).
+Next.js 16 · TypeScript · Tailwind 4 · PostgreSQL (Neon) · Drizzle · Vercel.
 
-First, run the development server:
+## Démarrage
 
 ```bash
+cp .env.example .env.local   # puis renseigner DATABASE_URL, APP_URL, SEED_SUPERADMIN_*
+npm install
+npm run db:migrate           # applique drizzle/*.sql
+npm run db:seed              # importe le référentiel + affiche le lien d'activation du Super Admin
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Commande | Rôle |
+|---|---|
+| `npm test` | Tests (calcul, référentiel, intégration SQL sur PGlite) |
+| `npm run typecheck` | Vérification TypeScript |
+| `npm run db:generate` | Nouvelle migration après modification de `lib/db/schema.ts` |
+| `npm run db:import-dossiers -- <idDossierDrive>` | Importe ou met à jour les dossiers de candidature d'une grande famille |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+> Windows : lancez les tests depuis un chemin commençant par `C:\` (majuscule).
+> Avec `c:\`, Vitest charge deux fois son propre module et échoue (« failed to find the current suite »).
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Base de données
 
-## Learn More
+Projet Neon `diwa-jury-2026` (Frankfurt, PostgreSQL 18) :
 
-To learn more about Next.js, take a look at the following resources:
+- la branche `dev` sert au développement local (`.env.local`) ;
+- la branche `main` est réservée à la production (variables Vercel).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+`scripts/dev/test-sessions.ts` crée deux comptes de test (`@example.invalid`) sur la branche `dev`.
+Il refuse de tourner sans la garde `DEV_DB_HOST_GUARD`.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Dossiers de candidature (Google Drive)
 
-## Deploy on Vercel
+Les fiches techniques et les pièces justificatives viennent du Drive de l'organisation, partagé par lien en lecture seule.
+On importe une grande famille à la fois, en relançant la commande à chaque mise à jour du Drive :
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+npm run db:import-dossiers -- 1u7P8eVDvJfawYShOa0HrNAClz9uuWuno   # 02 — CATÉGORIES TECHNIQUES
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+L'import :
+
+- rattache chaque dossier à une nomination officielle, sans jamais en créer ;
+- reprend la famille, le code de nomination et la photo officielle ;
+- synchronise exactement les pièces ;
+- affiche un rapport : dossiers non rattachés, pièces manquantes, fiches incomplètes.
+
+Les pièces s'ouvrent dans le Drive via `/api/dossiers/<nomination>/ouvrir`, qui vérifie les droits et trace la consultation.
+Cette consultation est recommandée au jury, pas imposée.
+
+## Organisation
+
+| Dossier | Contenu |
+|---|---|
+| `data/nominations-2026.ts` | Référentiel officiel (23 catégories), recopié du PDF de l'organisation |
+| `lib/scoring/` | Matrice officielle et calcul : **source unique**, partagée serveur / interface |
+| `lib/auth/` | Sessions en base, hachage scrypt, permissions par rôle, limitation des tentatives |
+| `lib/accounts.ts` | Création, activation, suspension, rôles, garde du dernier Super Admin |
+| `lib/queries.ts` | Accès aux données : chaque fonction résout l'utilisateur et applique ses droits |
+| `lib/referential.ts` | Import idempotent du référentiel |
+| `lib/db/schema.ts` | Schéma PostgreSQL et contraintes ; migrations dans `drizzle/` |
+| `components/` | Thème DIWA, visualisations en points, barre latérale |
+
+## Règles de sécurité appliquées
+
+- Les droits sont vérifiés côté serveur dans chaque page, Server Action et requête (`requireUser`, `requirePermission`).
+  Le `proxy.ts` ne fait qu'une redirection optimiste.
+- Les jetons de session et d'activation ne sont stockés que sous forme de hash SHA-256. Les cookies sont `httpOnly`,
+  et préfixés `__Host-` en production.
+- Le journal d'audit est en ajout seul : un déclencheur PostgreSQL refuse les UPDATE, DELETE et TRUNCATE.
+- Notes 1–5, unicité d'une évaluation par juré et cohérence d'une évaluation soumise : ces règles sont garanties par
+  des contraintes SQL.
