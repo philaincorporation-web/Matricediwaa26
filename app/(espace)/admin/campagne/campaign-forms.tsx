@@ -27,10 +27,15 @@ export function CampaignStatusForm({
   campaignId,
   status,
   transitions,
+  missingSpecific = 0,
+  totalCategories = 0,
 }: {
   campaignId: string;
   status: string;
   transitions: string[];
+  /** Catégories sans critère spécifique : elles resteront fermées même notation ouverte. */
+  missingSpecific?: number;
+  totalCategories?: number;
 }) {
   const [state, action, pending] = useActionState(changeCampaignStatus, undefined);
   return (
@@ -42,7 +47,16 @@ export function CampaignStatusForm({
       </span>
       <span className="flex-1" />
       {transitions.map((to) => {
-        const t = TRANSITION_LABELS[to] ?? { label: STATUS_LABELS[to] ?? to, confirm: "Confirmer ?" };
+        const base = TRANSITION_LABELS[to] ?? { label: STATUS_LABELS[to] ?? to, confirm: "Confirmer ?" };
+        const t =
+          to === "open" && missingSpecific > 0
+            ? {
+                ...base,
+                confirm: `${base.confirm}
+
+Attention : ${missingSpecific} catégorie(s) sur ${totalCategories} n'ont pas de critère spécifique et resteront fermées à la saisie.`,
+              }
+            : base;
         return (
           <button
             key={to}
@@ -59,6 +73,14 @@ export function CampaignStatusForm({
           </button>
         );
       })}
+      {(status === "preparation" || status === "open" || status === "closed") && missingSpecific > 0 && (
+        <p className="w-full rounded-xl bg-danger/10 px-4 py-2.5 text-sm font-medium text-danger">
+          {missingSpecific === totalCategories
+            ? "Aucun critère spécifique n'est défini : même notation ouverte, les jurés ne peuvent noter aucune catégorie."
+            : `${missingSpecific} catégorie(s) sans critère spécifique : elles restent fermées à la saisie.`}{" "}
+          Renseignez-les ci-dessous.
+        </p>
+      )}
       {state?.error && <p className="w-full text-sm font-medium text-danger">{state.error}</p>}
     </form>
   );

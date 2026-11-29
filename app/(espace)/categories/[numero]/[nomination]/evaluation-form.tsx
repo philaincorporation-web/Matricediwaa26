@@ -219,6 +219,15 @@ export function EvaluationForm({
               </button>
             </>
           )}
+          {!editable && !locked && blockedReason && (
+            <p className="flex max-w-md items-start gap-2 rounded-2xl bg-white/10 px-4 py-2.5 text-sm">
+              <span aria-hidden className="mt-1.5 size-2 shrink-0 rounded-full bg-gold" />
+              <span>
+                <strong className="block text-gold">Notation impossible pour le moment</strong>
+                {blockedReason}
+              </span>
+            </p>
+          )}
           {locked && (
             <Link href={nextHref} className="btn btn-gold">
               Nomination suivante →

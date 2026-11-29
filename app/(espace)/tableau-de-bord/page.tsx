@@ -50,6 +50,8 @@ async function Dashboard() {
         actions={<CampaignStatus status={campaign.status} />}
       />
 
+      {isJuror && <VotingStatus status={campaign.status} withoutCriterion={stats.missingSpecific} total={stats.categoryCount} />}
+
       {isJuror && stats.categoryCount === 0 ? (
         <EmptyState title="Aucune catégorie ne vous est encore affectée.">
           L&apos;organisation vous affectera les catégories à évaluer. Vous serez notifié(e) à ce moment-là.
@@ -202,5 +204,30 @@ function DashboardSkeleton() {
       </div>
       <SkeletonBlock className="h-80" />
     </div>
+  );
+}
+
+/** Dit clairement au juré s'il peut noter maintenant, et sinon pourquoi. */
+function VotingStatus({ status, withoutCriterion, total }: { status: string; withoutCriterion: number; total: number }) {
+  let tone = "bg-success/10 text-success";
+  let message: React.ReactNode = "La notation est ouverte : vous pouvez évaluer les nominations de vos catégories.";
+  if (status === "preparation") {
+    tone = "bg-champagne text-ink";
+    message = "La notation n'est pas encore ouverte. Vous pouvez déjà consulter les catégories et les dossiers.";
+  } else if (status !== "open") {
+    tone = "bg-champagne text-ink";
+    message = "La notation est clôturée : les évaluations ne peuvent plus être saisies ni modifiées.";
+  } else if (withoutCriterion > 0) {
+    tone = "bg-champagne text-ink";
+    message =
+      withoutCriterion === total
+        ? "La notation est ouverte, mais aucune catégorie n'a encore de critère spécifique : la saisie reste fermée pour l'instant."
+        : `La notation est ouverte. ${withoutCriterion} catégorie${withoutCriterion > 1 ? "s attendent" : " attend"} encore son critère spécifique et ${withoutCriterion > 1 ? "restent fermées" : "reste fermée"} à la saisie.`;
+  }
+  return (
+    <p role="status" className={`mb-6 flex items-start gap-3 rounded-2xl px-5 py-3 text-sm font-medium ${tone}`}>
+      <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${tone.includes("success") ? "bg-success" : "bg-gold"}`} />
+      {message}
+    </p>
   );
 }

@@ -46,7 +46,10 @@ async function Campaign() {
 
       <section className="card mb-6 p-6">
         <h2 className="text-sm font-semibold">{campaign.name}</h2>
-        <CampaignStatusForm campaignId={campaign.id} status={campaign.status} transitions={allowedTransitions(campaign.status).filter((t) => t !== "counting_authorized")} />
+        <CampaignStatusForm campaignId={campaign.id} status={campaign.status} transitions={allowedTransitions(campaign.status).filter((t) => t !== "counting_authorized")}
+          missingSpecific={cats.length - defined}
+          totalCategories={cats.length}
+        />
         {campaign.status === "closed" && (
           <p className="mt-3 text-sm text-muted">
             Étape suivante :{" "}

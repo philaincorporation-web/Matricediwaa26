@@ -33,7 +33,9 @@ export function DotScale({
               key={step.value}
               htmlFor={`${id}-${step.value}`}
               title={`${step.value} — ${step.label}`}
-              className="group grid size-11 cursor-pointer place-items-center rounded-full has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-gold-ink"
+              className={`group grid size-11 place-items-center rounded-full has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-gold-ink ${
+                disabled ? "cursor-not-allowed" : "cursor-pointer"
+              }`}
             >
               <input
                 id={`${id}-${step.value}`}
@@ -49,7 +51,9 @@ export function DotScale({
                 className={`grid size-7 place-items-center rounded-full text-xs font-bold transition-all ${
                   checked
                     ? "bg-gold text-ink scale-110"
-                    : "bg-sand text-muted group-hover:bg-gold-soft group-hover:text-ink"
+                    : disabled
+                      ? "border border-dashed border-faint bg-transparent text-faint"
+                      : "bg-sand text-muted group-hover:bg-gold-soft group-hover:text-ink"
                 }`}
               >
                 {step.value}
@@ -62,7 +66,7 @@ export function DotScale({
         })}
       </div>
       <p className="mt-1 min-h-5 text-xs font-medium text-muted" aria-live="polite">
-        {current ? `${current.value}/5 · ${current.label}` : "Non noté"}
+        {current ? `${current.value}/5 · ${current.label}` : disabled ? "Saisie fermée" : "Non noté"}
       </p>
     </fieldset>
   );

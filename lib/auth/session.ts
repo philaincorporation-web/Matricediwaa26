@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, gt, lt } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { cache } from "react";
 import { db } from "@/lib/db";
 import { sessions, users, type UserRole } from "@/lib/db/schema";
@@ -53,6 +54,8 @@ export async function revokeAllSessions(userId: string) {
  * Mis en cache pour la durée d'un rendu seulement.
  */
 export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
+  // La session dépend de la requête et de l'heure courante (expiration) : rien de ce qui suit n'est pré-rendu.
+  await connection();
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
 

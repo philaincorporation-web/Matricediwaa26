@@ -1,0 +1,8 @@
+# Fichiers jamais envoyés à Vercel lors d'un déploiement depuis la CLI.
+# Les secrets de production sont dans les variables d'environnement du projet Vercel.
+.env*
+!.env.example
+.vercel
+.next
+node_modules
+*.log
