@@ -3,6 +3,7 @@
  * Sans dépendance à Next.js : utilisé par scripts/seed.ts et par les tests d'intégration.
  */
 import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
+import { officialDefinition } from "../data/category-definitions-2026";
 import { CATEGORIES_2026, SOURCE_DOCUMENT, type SourceCategory } from "../data/nominations-2026";
 import { buildIntegrityReport, normalizeName } from "./data-integrity";
 import * as schema from "./db/schema";
@@ -56,10 +57,13 @@ export async function importReferential(db: AnyDb, source: SourceCategory[] = CA
     // L'intitulé officiel fait foi : mis à jour s'il a changé dans la source.
     const categoryRows = await tx
       .insert(categories)
-      .values(source.map((cat) => ({ campaignId: campaign.id, number: cat.number, name: cat.name })))
+      .values(
+        source.map((cat) => ({ campaignId: campaign.id, number: cat.number, name: cat.name, description: officialDefinition(cat) })),
+      )
       .onConflictDoUpdate({
         target: [categories.campaignId, categories.number],
-        set: { name: sql`excluded.name` },
+        // La définition officielle n'influence pas les notes : elle est mise à jour à chaque import.
+        set: { name: sql`excluded.name`, description: sql`excluded.description` },
       })
       .returning({ id: categories.id, number: categories.number });
     const categoryIdByNumber = new Map(categoryRows.map((c) => [c.number, c.id]));

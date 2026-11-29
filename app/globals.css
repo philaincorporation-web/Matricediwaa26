@@ -47,6 +47,11 @@
     outline: 2px solid var(--color-gold-ink);
     outline-offset: 2px;
   }
+  /* Sur téléphone, un texte tronqué (« truncate ») ne doit jamais élargir une colonne de grille
+     au-delà de l'écran : par défaut, un élément de grille ne rétrécit pas sous la largeur de son contenu. */
+  .grid > * {
+    min-width: 0;
+  }
 }
 
 @layer components {

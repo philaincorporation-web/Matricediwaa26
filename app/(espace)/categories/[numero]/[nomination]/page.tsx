@@ -112,6 +112,12 @@ async function Evaluation({ params }: { params: Params }) {
 
           <section className="card p-5 text-sm">
             <p className="font-semibold">{category.name}</p>
+            {category.description && (
+              <p className="mt-2 leading-relaxed text-muted">
+                <span className="sr-only">Définition officielle : </span>
+                {category.description}
+              </p>
+            )}
             {ctx.otherCategories.length > 0 && (
               <div className="mt-3">
                 <p className="text-xs font-semibold uppercase tracking-wider text-muted">Également nommée en</p>
