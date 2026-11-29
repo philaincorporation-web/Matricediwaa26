@@ -4,7 +4,7 @@
  * l'interface ne fait qu'afficher ce que ces fonctions autorisent.
  */
 import { and, asc, count, eq, inArray, sql } from "drizzle-orm";
-import { can } from "./auth/permissions";
+import { can, isVotingRole, VOTING_ROLES } from "./auth/permissions";
 import {
   auditLogs,
   campaignCriteria,
@@ -72,7 +72,7 @@ export async function loadCriteria(
 
 export type EvaluationAccess =
   | { canEvaluate: true }
-  | { canEvaluate: false; reason: "not_juror" | "campaign_not_open" | "recused" | "outside_window" };
+  | { canEvaluate: false; reason: "not_juror" | "not_assigned" | "campaign_not_open" | "recused" | "outside_window" };
 
 /**
  * Tout ce dont l'écran de notation a besoin, pour l'utilisateur courant uniquement.
@@ -99,8 +99,10 @@ export async function loadEvaluationContext(db: AnyDb, actor: Actor, categoryNum
     .limit(1);
   if (!row) return null;
 
-  const isJuror = actor.role === "juror";
-  if (isJuror && !(await isAssigned(db, actor.id, row.category.id))) return null;
+  // Un juré ne voit que ses catégories ; une présidente voit tout mais ne note que ses catégories affectées.
+  const isJuror = isVotingRole(actor.role);
+  const assigned = isJuror ? await isAssigned(db, actor.id, row.category.id) : false;
+  if (actor.role === "juror" && !assigned) return null;
 
   const [links, otherCategories, siblings, criteria] = await Promise.all([
     db.select().from(nomineeLinks).where(eq(nomineeLinks.nomineeId, row.nominee.id)),
@@ -158,7 +160,7 @@ export async function loadEvaluationContext(db: AnyDb, actor: Actor, categoryNum
     criteria,
     evaluation,
     scores,
-    access: evaluationAccess(actor, row.campaign, recused),
+    access: evaluationAccess(actor, row.campaign, recused, assigned),
     previous: index > 0 ? siblings[index - 1] : null,
     next: index >= 0 && index < siblings.length - 1 ? siblings[index + 1] : null,
     position: { index: index + 1, total: siblings.length },
@@ -169,9 +171,11 @@ function evaluationAccess(
   actor: Actor,
   campaign: { status: CampaignStatus; opensAt: Date | null; closesAt: Date | null },
   recused: boolean,
+  assigned: boolean,
   now = new Date(),
 ): EvaluationAccess {
   if (!can(actor.role, "evaluations.submit")) return { canEvaluate: false, reason: "not_juror" };
+  if (!assigned) return { canEvaluate: false, reason: "not_assigned" };
   if (recused) return { canEvaluate: false, reason: "recused" };
   if (campaign.status !== "open") return { canEvaluate: false, reason: "campaign_not_open" };
   if ((campaign.opensAt && now < campaign.opensAt) || (campaign.closesAt && now > campaign.closesAt)) {
@@ -182,6 +186,7 @@ function evaluationAccess(
 
 const ACCESS_MESSAGES: Record<Exclude<EvaluationAccess, { canEvaluate: true }>["reason"], string> = {
   not_juror: "La saisie des notes est réservée aux membres du jury.",
+  not_assigned: "Vous n'êtes pas affecté(e) à cette catégorie : vous pouvez consulter les dossiers, mais pas noter.",
   recused: "Vous vous êtes récusé(e) pour cette nomination.",
   campaign_not_open: "La notation n'est pas ouverte.",
   outside_window: "La période de notation est terminée ou n'a pas commencé.",
@@ -249,7 +254,7 @@ export async function saveEvaluation(db: AnyDb, actor: Actor, input: SaveInput, 
       .select({ u: juryRecusals.userId })
       .from(juryRecusals)
       .where(and(eq(juryRecusals.userId, actor.id), eq(juryRecusals.nominationId, input.nominationId)));
-    const access = evaluationAccess(actor, ctx.campaign, Boolean(recusal));
+    const access = evaluationAccess(actor, ctx.campaign, Boolean(recusal), true);
     if (!access.canEvaluate) throw new EvaluationError(ACCESS_MESSAGES[access.reason]);
 
     const criteria = await loadCriteria(tx, ctx.campaign.id, ctx.category);
@@ -323,11 +328,59 @@ export async function saveEvaluation(db: AnyDb, actor: Actor, input: SaveInput, 
         title: "Votre évaluation a été enregistrée.",
         href: `/categories/${ctx.category.number}/${input.nominationId}`,
       });
+      await notifyVoteCast(tx, actor, ctx.category, input.nominationId, newStatus === "resubmitted");
       categoryCompleted = await notifyIfCategoryCompleted(tx, ctx.category);
     }
 
     return { status: newStatus, total: result.total, complete: result.complete, categoryCompleted };
   });
+}
+
+/**
+ * Prévient les autres membres actifs qu'un vote a eu lieu, sans jamais communiquer de note.
+ * Direction du jury et administrateurs : qui, quelle nomination, quelle catégorie (lien vers le suivi).
+ * Autres membres du jury : qui et dans quelle catégorie.
+ */
+async function notifyVoteCast(
+  tx: AnyTx,
+  actor: Actor,
+  category: { number: number; name: string },
+  nominationId: string,
+  corrected: boolean,
+) {
+  const [voter] = await tx.select({ name: users.name }).from(users).where(eq(users.id, actor.id));
+  const [nominee] = await tx
+    .select({ name: nominees.displayName })
+    .from(nominations)
+    .innerJoin(nominees, eq(nominees.id, nominations.nomineeId))
+    .where(eq(nominations.id, nominationId));
+  const recipients = await tx
+    .select({ id: users.id, role: users.role })
+    .from(users)
+    .where(and(eq(users.status, "active"), sql`${users.id} <> ${actor.id}`));
+  if (recipients.length === 0) return;
+
+  const num = String(category.number).padStart(2, "0");
+  const who = voter?.name ?? "Un membre du jury";
+  await tx.insert(notifications).values(
+    recipients.map((r) =>
+      can(r.role, "progress.viewGlobal")
+        ? {
+            userId: r.id,
+            type: "evaluation.cast",
+            title: `${who} a soumis une évaluation${corrected ? " corrigée" : ""}.`,
+            body: `${nominee?.name ?? "Nomination"} · catégorie ${num}`,
+            href: `/admin/suivi/${category.number}`,
+          }
+        : {
+            userId: r.id,
+            type: "evaluation.cast",
+            title: `${who} a voté${corrected ? " (évaluation corrigée)" : ""}.`,
+            body: `Catégorie ${num} · ${category.name}`,
+            href: null,
+          },
+    ),
+  );
 }
 
 /** Progression d'une catégorie : évaluations attendues (affectations actives − récusations) et soumises. */
@@ -336,7 +389,7 @@ export async function categoryProgress(db: AnyDb | AnyTx, categoryId: string) {
     .select({ n: count() })
     .from(nominations)
     .innerJoin(juryAssignments, eq(juryAssignments.categoryId, nominations.categoryId))
-    .innerJoin(users, and(eq(users.id, juryAssignments.userId), eq(users.status, "active"), eq(users.role, "juror")))
+    .innerJoin(users, and(eq(users.id, juryAssignments.userId), eq(users.status, "active"), inArray(users.role, [...VOTING_ROLES])))
     .leftJoin(
       juryRecusals,
       and(eq(juryRecusals.nominationId, nominations.id), eq(juryRecusals.userId, juryAssignments.userId)),
@@ -390,7 +443,9 @@ async function notifyIfCategoryCompleted(tx: AnyTx, category: { id: string; numb
 
 /** Réouverture par un Super Admin, motif obligatoire ; l'ancienne version est conservée. */
 export async function reopenEvaluation(db: AnyDb, actor: Actor, evaluationId: string, reason: string, meta: RequestMeta) {
-  if (actor.role !== "super_admin") throw new EvaluationError("Seul un Super Admin peut rouvrir une évaluation.");
+  if (!can(actor.role, "evaluations.reopen")) {
+    throw new EvaluationError("Seuls le Super Admin et les présidentes du jury peuvent rouvrir une évaluation.");
+  }
   const motive = reason.trim();
   if (motive.length < 10) throw new EvaluationError("Le motif de réouverture doit être explicite (10 caractères minimum).");
 

@@ -36,6 +36,13 @@
       "when": 1795906511439,
       "tag": "0004_dossiers",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795951438923,
+      "tag": "0005_jury_presidents",
+      "breakpoints": true
     }
   ]
 }

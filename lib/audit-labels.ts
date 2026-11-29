@@ -46,6 +46,7 @@ export const AUDIT_ACTIONS: Record<string, { label: string; group: AuditGroup; s
   "results.validation_revoked": { label: "Validation annulée", group: "resultats", sensitive: true },
   "results.published": { label: "Résultats publiés", group: "resultats", sensitive: true },
   "results.exported": { label: "Procès-verbal exporté", group: "resultats" },
+  "votes.reset": { label: "Votes réinitialisés", group: "evaluations", sensitive: true },
   "audit.exported": { label: "Journal exporté", group: "journal" },
 };
 
@@ -59,7 +60,13 @@ export function actionLabel(code: string) {
   return AUDIT_ACTIONS[code]?.label ?? code;
 }
 
-const ROLE: Record<string, string> = { super_admin: "Super Admin", admin: "Administrateur", juror: "Membre du jury" };
+const ROLE: Record<string, string> = {
+  super_admin: "Super Admin",
+  admin: "Administrateur",
+  juror: "Membre du jury",
+  jury_president: "Présidente du jury",
+  jury_honorary_president: "Présidente honoraire du jury",
+};
 const ACCOUNT: Record<string, string> = { invited: "invité", active: "actif", suspended: "suspendu", revoked: "révoqué" };
 const CAMPAIGN: Record<string, string> = {
   preparation: "En préparation",
@@ -117,6 +124,8 @@ export function describeDetails(action: string, metadata: unknown): string | nul
       return [str(m.fingerprint) && `empreinte ${(m.fingerprint as string).slice(0, 16)}…`, num(m.ranked) !== null && `${m.ranked} nominations classées`, arr(m.categoriesWithTie).length > 0 && `égalités : catégories ${arr(m.categoriesWithTie).join(", ")}`]
         .filter(Boolean)
         .join(" · ");
+    case "votes.reset":
+      return `${m.evaluations ?? 0} évaluation(s) effacée(s) (${m.submitted ?? 0} soumise(s)) · motif : ${m.reason ?? "—"}${m.previousStatus !== m.newStatus ? ` · campagne repassée « en préparation »` : ""}`;
     case "results.validation_revoked":
       return str(m.reason) ? `Motif : ${m.reason}` : null;
     case "results.published":

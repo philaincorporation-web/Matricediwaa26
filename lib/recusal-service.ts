@@ -2,7 +2,8 @@
  * Récusations (conflits d'intérêts) — sans dépendance à Next.js (testé sur PGlite).
  * Un juré déclare lui-même un conflit ; seul un Super Admin peut en déclarer un pour un juré ou le lever.
  */
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
+import { can, isVotingRole, PRESIDENT_ROLES } from "./auth/permissions";
 import {
   auditLogs,
   campaigns,
@@ -51,8 +52,11 @@ export async function declareRecusal(
   input: { nominationId: string; jurorId?: string; reason: string },
   meta: RequestMeta,
 ) {
-  const selfDeclared = actor.role === "juror";
-  if (!selfDeclared && actor.role !== "super_admin") throw new RecusalError("Accès refusé.");
+  // Pour un autre membre : direction du jury uniquement. Pour soi-même : tout membre qui vote.
+  const forSomeoneElse = Boolean(input.jurorId) && input.jurorId !== actor.id;
+  if (forSomeoneElse && !can(actor.role, "recusals.manage")) throw new RecusalError("Accès refusé.");
+  if (!forSomeoneElse && !isVotingRole(actor.role)) throw new RecusalError("Accès refusé.");
+  const selfDeclared = !forSomeoneElse;
   const jurorId = selfDeclared ? actor.id : input.jurorId;
   if (!jurorId) throw new RecusalError("Juré non précisé.");
   const reason = input.reason.trim();
@@ -63,7 +67,7 @@ export async function declareRecusal(
   return db.transaction(async (tx) => {
     const pair = await loadPair(tx, input.nominationId, jurorId);
     // Même réponse qu'une nomination inexistante si le juré n'est pas affecté à la catégorie.
-    if (!pair || !pair.assigned || pair.jurorRole !== "juror") throw new RecusalError("Nomination introuvable.");
+    if (!pair || !pair.assigned || !isVotingRole(pair.jurorRole)) throw new RecusalError("Nomination introuvable.");
     if (pair.campaignStatus !== "preparation" && pair.campaignStatus !== "open") {
       throw new RecusalError("La notation est clôturée : les récusations ne peuvent plus être modifiées.");
     }
@@ -110,7 +114,7 @@ export async function declareRecusal(
       const admins = await tx
         .select({ id: users.id })
         .from(users)
-        .where(and(eq(users.role, "super_admin"), eq(users.status, "active")));
+        .where(and(inArray(users.role, ["super_admin", ...PRESIDENT_ROLES]), eq(users.status, "active")));
       if (admins.length > 0) {
         await tx.insert(notifications).values(
           admins.map((a) => ({
@@ -136,7 +140,9 @@ export async function declareRecusal(
 }
 
 export async function liftRecusal(db: AnyDb, actor: Actor, input: { nominationId: string; jurorId: string }, meta: RequestMeta) {
-  if (actor.role !== "super_admin") throw new RecusalError("Seul un Super Admin peut lever une récusation.");
+  if (!can(actor.role, "recusals.manage")) {
+    throw new RecusalError("Seuls le Super Admin et les présidentes du jury peuvent lever une récusation.");
+  }
   await db.transaction(async (tx) => {
     const pair = await loadPair(tx, input.nominationId, input.jurorId);
     if (!pair) throw new RecusalError("Nomination introuvable.");

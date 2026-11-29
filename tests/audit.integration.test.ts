@@ -143,7 +143,7 @@ describe("catalogue", () => {
       "jury.recusal_declared", "jury.recusal_lifted", "campaign.status_changed", "category.specific_criterion_set",
       "referential.imported", "profile.avatar_updated", "profile.avatar_deleted", "audit.exported",
       "results.quorum_changed", "results.detail_viewed", "results.validated", "results.validation_revoked",
-      "results.published", "results.exported",
+      "results.published", "results.exported", "votes.reset", "dossiers.imported",
     ];
     for (const code of used) expect(AUDIT_ACTIONS[code], code).toBeDefined();
   });

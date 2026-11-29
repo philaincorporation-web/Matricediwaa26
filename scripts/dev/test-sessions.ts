@@ -1,5 +1,5 @@
 /**
- * DÉVELOPPEMENT UNIQUEMENT : crée deux comptes de test actifs (Super Admin et juré affecté à toutes
+ * DÉVELOPPEMENT UNIQUEMENT : crée des comptes de test actifs (Super Admin, juré et présidente affectés à toutes
  * les catégories) et une session pour chacun, afin de vérifier les pages connectées.
  * Refuse de s'exécuter si DATABASE_URL ne pointe pas vers la branche de dev déclarée.
  * Écrit les jetons dans le fichier passé en argument (jamais affichés).
@@ -26,12 +26,13 @@ async function main() {
   const accounts = [
     { email: "superadmin.test@example.invalid", name: "Test Super Admin (dev)", role: "super_admin" as const },
     { email: "jure.test@example.invalid", name: "Test Juré (dev)", role: "juror" as const },
+    { email: "presidente.test@example.invalid", name: "Test Présidente (dev)", role: "jury_president" as const },
   ];
   const tokens: Record<string, string> = {};
   for (const a of accounts) {
     await db.insert(users).values({ ...a, status: "active" }).onConflictDoNothing();
     const [u] = await db.select().from(users).where(sql`lower(${users.email}) = ${a.email}`);
-    if (a.role === "juror") {
+    if (a.role !== "super_admin") {
       const cats = await db.select({ id: categories.id }).from(categories);
       await db.insert(juryAssignments).values(cats.map((c) => ({ userId: u.id, categoryId: c.id }))).onConflictDoNothing();
     }

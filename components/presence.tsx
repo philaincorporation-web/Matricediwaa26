@@ -5,9 +5,11 @@ import { Avatar } from "@/components/avatar";
 
 export type OnlineMember = { id: string; name: string; avatarUrl: string | null; isSelf: boolean };
 type Connection = "connecting" | "online" | "offline" | "expired";
-type PresenceState = { members: OnlineMember[]; connection: Connection };
+/** Compteurs de non-lus rafraîchis avec le signal de présence (null tant qu'aucun signal n'a abouti). */
+type Unread = { notifications: number; chat: number; at: number } | null;
+type PresenceState = { members: OnlineMember[]; connection: Connection; unread: Unread };
 
-const PresenceContext = createContext<PresenceState>({ members: [], connection: "connecting" });
+const PresenceContext = createContext<PresenceState>({ members: [], connection: "connecting", unread: null });
 
 const HEARTBEAT_MS = 30_000;
 
@@ -16,7 +18,7 @@ const HEARTBEAT_MS = 30_000;
  * Onglet masqué : plus de signal, la présence expire d'elle-même côté serveur.
  */
 export function PresenceProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<PresenceState>({ members: [], connection: "connecting" });
+  const [state, setState] = useState<PresenceState>({ members: [], connection: "connecting", unread: null });
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const beat = useCallback(async () => {
@@ -27,8 +29,8 @@ export function PresenceProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       if (!res.ok) throw new Error(String(res.status));
-      const data = (await res.json()) as { online: OnlineMember[] };
-      setState({ members: data.online, connection: "online" });
+      const data = (await res.json()) as { online: OnlineMember[]; unread?: Unread };
+      setState({ members: data.online, connection: "online", unread: data.unread ? { ...data.unread, at: Date.now() } : null });
     } catch {
       setState((s) => ({ ...s, connection: "offline" }));
     }

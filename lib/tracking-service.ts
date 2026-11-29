@@ -3,7 +3,7 @@
  * Ne sélectionne JAMAIS de note ni de total : uniquement des statuts, des comptes et des dates.
  */
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
-import { can } from "./auth/permissions";
+import { can, VOTING_ROLES } from "./auth/permissions";
 import {
   auditLogs,
   campaigns,
@@ -43,7 +43,7 @@ function pairsQuery(db: AnyDb, campaignId: string, categoryId?: string) {
     .from(nominations)
     .innerJoin(categories, eq(categories.id, nominations.categoryId))
     .innerJoin(juryAssignments, eq(juryAssignments.categoryId, categories.id))
-    .innerJoin(users, and(eq(users.id, juryAssignments.userId), eq(users.role, "juror"), eq(users.status, "active")))
+    .innerJoin(users, and(eq(users.id, juryAssignments.userId), inArray(users.role, [...VOTING_ROLES]), eq(users.status, "active")))
     .leftJoin(juryRecusals, and(eq(juryRecusals.nominationId, nominations.id), eq(juryRecusals.userId, juryAssignments.userId)))
     .leftJoin(
       evaluations,
@@ -86,7 +86,7 @@ export async function getCampaignTracking(db: AnyDb, actor: Actor) {
     db
       .select({ id: users.id, name: users.name, email: users.email, status: users.status, lastLoginAt: users.lastLoginAt })
       .from(users)
-      .where(eq(users.role, "juror"))
+      .where(inArray(users.role, [...VOTING_ROLES]))
       .orderBy(asc(users.name)),
     pairsQuery(db, campaign.id),
   ]);
@@ -178,15 +178,15 @@ export async function getCategoryTracking(db: AnyDb, actor: Actor, categoryNumbe
     db
       .select({ id: users.id, name: users.name })
       .from(juryAssignments)
-      .innerJoin(users, and(eq(users.id, juryAssignments.userId), eq(users.role, "juror"), eq(users.status, "active")))
+      .innerJoin(users, and(eq(users.id, juryAssignments.userId), inArray(users.role, [...VOTING_ROLES]), eq(users.status, "active")))
       .where(eq(juryAssignments.categoryId, category.id))
       .orderBy(asc(users.name)),
     pairsQuery(db, campaign.id, category.id),
   ]);
   const consulted = await consultedPairs(db, category.id);
 
-  const canReopen = actor.role === "super_admin";
-  const isSuperAdmin = actor.role === "super_admin";
+  const canReopen = can(actor.role, "evaluations.reopen");
+  const isSuperAdmin = can(actor.role, "recusals.manage");
   const cells = new Map<
     string,
     { status: CellStatus; submittedAt: Date | null; evaluationId: string | null; recusalReason: string | null; dossierOpened: boolean }
@@ -242,7 +242,7 @@ export async function setCategoryAssignments(
       const valid = await tx
         .select({ id: users.id })
         .from(users)
-        .where(and(inArray(users.id, wanted), eq(users.role, "juror"), sql`${users.status} in ('active','invited')`));
+        .where(and(inArray(users.id, wanted), inArray(users.role, [...VOTING_ROLES]), sql`${users.status} in ('active','invited')`));
       if (valid.length !== wanted.length) throw new AssignmentError("Seuls des comptes de membres du jury peuvent être affectés.");
     }
 
@@ -304,6 +304,6 @@ export async function listAssignableJurors(db: AnyDb, actor: Actor, categoryId: 
       assigned: sql<boolean>`exists (select 1 from ${juryAssignments} ja where ja.user_id = ${users.id} and ja.category_id = ${categoryId})`.mapWith(Boolean),
     })
     .from(users)
-    .where(and(eq(users.role, "juror"), sql`${users.status} in ('active','invited')`))
+    .where(and(inArray(users.role, [...VOTING_ROLES]), sql`${users.status} in ('active','invited')`))
     .orderBy(asc(users.name));
 }

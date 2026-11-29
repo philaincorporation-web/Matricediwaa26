@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { Avatar } from "@/components/avatar";
 import { SkeletonBlock } from "@/components/page-header";
+import { isVotingRole } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { accessMessage, COMMENT_MAX, loadEvaluationContext } from "@/lib/evaluation-service";
@@ -45,7 +46,8 @@ async function Evaluation({ params }: { params: Params }) {
 
   const { category, nominee } = ctx;
   const categoryLabel = `Catégorie ${String(category.number).padStart(2, "0")}`;
-  const isJuror = user.role === "juror";
+  // Jurés et présidentes votent : grille de saisie et récusation.
+  const isJuror = isVotingRole(user.role);
   const [recusal, dossier] = await Promise.all([
     isJuror ? ownRecusal(db, user, ctx.nominationId) : null,
     getDossier(db, user, ctx.nominationId),

@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { logout } from "@/app/actions/auth";
 import { Avatar } from "@/components/avatar";
+import { usePresence } from "@/components/presence";
 import { Logo } from "@/components/logo";
 import { Icon } from "./icon";
 import type { NavItem } from "./nav";
@@ -21,6 +22,14 @@ export function Sidebar({
   badges?: Record<string, number>;
 }) {
   const pathname = usePathname();
+  const { unread } = usePresence();
+  // Deux sources : le rendu serveur (après chaque action) et le signal de présence (toutes les 30 s).
+  // On affiche la plus récente, pour qu'un « tout marquer comme lu » ne soit pas contredit par un signal plus ancien.
+  // Un nouveau rendu serveur l'emporte sur tous les signaux reçus avant lui.
+  const [server, setServer] = useState({ badges, afterBeat: unread?.at ?? 0 });
+  if (server.badges !== badges) setServer({ badges, afterBeat: unread?.at ?? 0 });
+  const liveBadges: Record<string, number> =
+    unread && unread.at > server.afterBeat ? { ...badges, "/notifications": unread.notifications, "/chat": unread.chat } : badges;
   // Le tiroir mobile est lié à la page où il a été ouvert : il se ferme seul après navigation.
   const [openedOn, setOpenedOn] = useState<string | null>(null);
   const open = openedOn === pathname;
@@ -100,13 +109,13 @@ export function Sidebar({
                       >
                         <Icon name={item.icon} />
                         {item.label}
-                        {(badges[item.href] ?? 0) > 0 && (
+                        {(liveBadges[item.href] ?? 0) > 0 && (
                           <span
                             className={`ml-auto min-w-5 rounded-full px-1.5 text-center text-[0.6875rem] font-bold tabular-nums ${
                               active ? "bg-ink text-gold" : "bg-gold text-ink"
                             }`}
                           >
-                            {badges[item.href] > 99 ? "99+" : badges[item.href]}
+                            {liveBadges[item.href] > 99 ? "99+" : liveBadges[item.href]}
                             <span className="sr-only"> non lues</span>
                           </span>
                         )}

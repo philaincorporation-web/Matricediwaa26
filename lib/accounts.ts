@@ -56,6 +56,9 @@ function assertCanManage(actor: SessionUser) {
 /** Crée un compte « invité » et renvoie un lien d'activation à usage unique (72 h). */
 export async function createAccount(actor: SessionUser, input: z.infer<typeof newAccountSchema>) {
   assertCanManage(actor);
+  if (input.role === "super_admin" && !can(actor.role, "roles.grantSuperAdmin")) {
+    throw new AccountError("Seul un Super Admin peut créer un compte Super Admin.");
+  }
   return db.transaction(async (tx) => {
     const [existing] = await tx
       .select({ id: users.id })
@@ -164,6 +167,9 @@ export async function setAccountStatus(
     const [target] = await tx.select().from(users).where(eq(users.id, userId)).for("update");
     if (!target) throw new AccountError("Compte introuvable.");
     if (target.status === "revoked") throw new AccountError("Un compte révoqué ne peut plus être modifié.");
+    if (target.role === "super_admin" && !can(actor.role, "roles.grantSuperAdmin")) {
+      throw new AccountError("Seul un Super Admin peut modifier le compte d'un Super Admin.");
+    }
     if (status === "active" && target.status === "invited") {
       throw new AccountError("Ce compte doit d'abord être activé par son titulaire.");
     }
@@ -181,11 +187,16 @@ export async function setAccountStatus(
 
 export async function changeRole(actor: SessionUser, userId: string, role: UserRole) {
   assertCanManage(actor);
-  if (role === "super_admin" && !can(actor.role, "roles.grantSuperAdmin")) throw new AccountError("Accès refusé.");
+  if (role === "super_admin" && !can(actor.role, "roles.grantSuperAdmin")) {
+    throw new AccountError("Seul un Super Admin peut nommer un Super Admin.");
+  }
   await db.transaction(async (tx) => {
     const [target] = await tx.select().from(users).where(eq(users.id, userId)).for("update");
     if (!target) throw new AccountError("Compte introuvable.");
     if (target.role === role) return;
+    if (target.role === "super_admin" && !can(actor.role, "roles.grantSuperAdmin")) {
+      throw new AccountError("Seul un Super Admin peut modifier le rôle d'un Super Admin.");
+    }
     if (target.role === "super_admin") await assertAnotherActiveSuperAdmin(tx, userId);
     await tx.update(users).set({ role }).where(eq(users.id, userId));
     await audit(

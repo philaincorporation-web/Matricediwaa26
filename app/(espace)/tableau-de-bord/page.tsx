@@ -6,6 +6,7 @@ import { EmptyState, PageHeader, SkeletonBlock, StatCard } from "@/components/pa
 import { NotificationList } from "@/components/notification-list";
 import { db } from "@/lib/db";
 import { listNotifications } from "@/lib/notification-service";
+import { isVotingRole } from "@/lib/auth/permissions";
 import { getOverview, isCategoryComplete } from "@/lib/queries";
 
 export const metadata: Metadata = { title: "Vue d'ensemble" };
@@ -50,7 +51,7 @@ async function Dashboard() {
         actions={<CampaignStatus status={campaign.status} />}
       />
 
-      {isJuror && <VotingStatus status={campaign.status} />}
+      {isVotingRole(user.role) && <VotingStatus status={campaign.status} />}
 
       {isJuror && stats.categoryCount === 0 ? (
         <EmptyState title="Aucune catégorie ne vous est encore affectée.">

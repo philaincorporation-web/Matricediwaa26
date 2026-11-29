@@ -4,10 +4,11 @@ import { useActionState, useState } from "react";
 import { FieldError, FormAlert } from "@/components/auth-shell";
 import { createMember, memberAction } from "./actions";
 
-type Role = "super_admin" | "admin" | "juror";
+type Role = "super_admin" | "admin" | "juror" | "jury_president" | "jury_honorary_president";
+const VOTING: Role[] = ["juror", "jury_president", "jury_honorary_president"];
 type Status = "invited" | "active" | "suspended" | "revoked";
 
-export function CreateMemberForm() {
+export function CreateMemberForm({ canGrantSuperAdmin }: { canGrantSuperAdmin: boolean }) {
   const [state, action, pending] = useActionState(createMember, undefined);
   const [role, setRole] = useState<Role>("juror");
 
@@ -42,12 +43,14 @@ export function CreateMemberForm() {
           onChange={(e) => setRole(e.target.value as Role)}
         >
           <option value="juror">Membre du jury</option>
+          <option value="jury_president">Présidente du jury</option>
+          <option value="jury_honorary_president">Présidente honoraire du jury</option>
           <option value="admin">Administrateur</option>
-          <option value="super_admin">Super Admin</option>
+          {canGrantSuperAdmin && <option value="super_admin">Super Admin</option>}
         </select>
         <FieldError messages={state?.fieldErrors?.role} />
       </div>
-      {role === "juror" && (
+      {VOTING.includes(role) && (
         <label className="flex items-start gap-3 rounded-xl bg-ground p-3 text-sm">
           <input type="checkbox" name="assignAll" defaultChecked className="mt-0.5 size-4 accent-ink" />
           <span>
@@ -55,6 +58,12 @@ export function CreateMemberForm() {
             <span className="block text-xs text-muted">Décochez si les affectations seront faites par catégorie.</span>
           </span>
         </label>
+      )}
+      {(role === "jury_president" || role === "jury_honorary_president") && (
+        <p className="rounded-xl bg-champagne px-3 py-2 text-xs">
+          Membre du jury qui vote, avec les droits d&apos;organisation du Super Admin (comptes, campagne, suivi, dépouillement,
+          journal), sauf la réinitialisation des votes et la gestion des comptes Super Admin.
+        </p>
       )}
       {role === "super_admin" && (
         <p className="rounded-xl bg-champagne px-3 py-2 text-xs">
@@ -100,11 +109,13 @@ export function MemberActions({
   name,
   status,
   role,
+  canGrantSuperAdmin,
 }: {
   userId: string;
   name: string;
   status: Status;
   role: Role;
+  canGrantSuperAdmin: boolean;
 }) {
   const [state, action, pending] = useActionState(memberAction, undefined);
 
@@ -144,8 +155,10 @@ export function MemberActions({
           className="rounded-full bg-ground px-3 py-1.5 text-xs font-semibold"
         >
           <option value="juror">Jury</option>
+          <option value="jury_president">Présidente</option>
+          <option value="jury_honorary_president">Présidente honoraire</option>
           <option value="admin">Admin</option>
-          <option value="super_admin">Super Admin</option>
+          {canGrantSuperAdmin && <option value="super_admin">Super Admin</option>}
         </select>
         <button
           name="intent"

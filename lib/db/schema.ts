@@ -36,7 +36,14 @@ const updatedAt = () =>
 
 /* ───────────── Énumérations ───────────── */
 
-export const userRole = pgEnum("user_role", ["super_admin", "admin", "juror"]);
+export const userRole = pgEnum("user_role", [
+  "super_admin",
+  "admin",
+  "juror",
+  // Membres du jury aux droits étendus (voir lib/auth/permissions.ts).
+  "jury_president",
+  "jury_honorary_president",
+]);
 
 export const accountStatus = pgEnum("account_status", [
   "invited", // Invitation envoyée / en attente d'activation

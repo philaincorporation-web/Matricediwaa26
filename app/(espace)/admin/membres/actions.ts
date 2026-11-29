@@ -12,6 +12,7 @@ import {
   setAccountStatus,
 } from "@/lib/accounts";
 import { audit } from "@/lib/audit";
+import { isVotingRole } from "@/lib/auth/permissions";
 import { requirePermission } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { categories, juryAssignments, userRole } from "@/lib/db/schema";
@@ -33,7 +34,7 @@ export async function createMember(_prev: MemberFormState, formData: FormData): 
   try {
     const { userId, activationLink } = await createAccount(actor, parsed.data);
 
-    if (parsed.data.role === "juror" && formData.get("assignAll") === "on") {
+    if (isVotingRole(parsed.data.role) && formData.get("assignAll") === "on") {
       const campaign = await getCurrentCampaign();
       if (campaign) {
         const cats = await db.select({ id: categories.id }).from(categories).where(eq(categories.campaignId, campaign.id));

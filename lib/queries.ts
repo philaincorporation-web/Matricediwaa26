@@ -1,4 +1,5 @@
 import "server-only";
+import { isVotingRole, VOTING_ROLES } from "@/lib/auth/permissions";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { requirePermission, requireUser, type SessionUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -207,7 +208,8 @@ export async function getCategoryDetail(number: number) {
     .orderBy(asc(nominations.position));
 
   let statusById = new Map<string, NominationRow["myStatus"]>();
-  if (user.role === "juror" && rows.length > 0) {
+  // Statut personnel pour tout membre qui vote (jurés et présidentes).
+  if (isVotingRole(user.role) && rows.length > 0) {
     const ids = rows.map((r) => r.id);
     const [evals, recusals] = await Promise.all([
       db
@@ -246,7 +248,7 @@ export async function getOverview() {
     const [row] = await db
       .select({ n: count() })
       .from(users)
-      .where(and(eq(users.role, "juror"), eq(users.status, "active")));
+      .where(and(inArray(users.role, [...VOTING_ROLES]), eq(users.status, "active")));
     jurorCount = row.n;
   }
 

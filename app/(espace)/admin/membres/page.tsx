@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { Avatar } from "@/components/avatar";
 import { PageHeader, SkeletonBlock } from "@/components/page-header";
 import { AccessDenied } from "@/components/access-denied";
-import { can, ROLE_LABELS } from "@/lib/auth/permissions";
+import { can, isVotingRole, ROLE_LABELS } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/session";
 import { listMembers } from "@/lib/queries";
 import { CreateMemberForm, MemberActions } from "./member-forms";
@@ -43,7 +43,7 @@ async function Members() {
     <div className="grid gap-6 xl:grid-cols-[22rem_1fr]">
       <section className="card h-fit p-6">
         <h2 className="text-sm font-semibold">Nouveau compte</h2>
-        <CreateMemberForm />
+        <CreateMemberForm canGrantSuperAdmin={can(actor.role, "roles.grantSuperAdmin")} />
       </section>
 
       <section className="card overflow-hidden">
@@ -64,14 +64,20 @@ async function Members() {
                   </p>
                   <p className="text-xs text-muted">{m.email}</p>
                   <p className="mt-1 text-xs text-muted">
-                    {m.role === "juror" && `${m.assignedCategories} catégorie${m.assignedCategories > 1 ? "s" : ""} · `}
+                    {isVotingRole(m.role) && `${m.assignedCategories} catégorie${m.assignedCategories > 1 ? "s" : ""} · `}
                     {m.lastLoginAt ? `Dernière connexion ${dateFormat.format(m.lastLoginAt)}` : "Jamais connecté(e)"}
                   </p>
                 </div>
                 <span className="pill bg-ground text-ink">{ROLE_LABELS[m.role]}</span>
                 <span className={`pill ${status.className}`}>{status.label}</span>
-                {m.id !== actor.id && m.status !== "revoked" && (
-                  <MemberActions userId={m.id} name={m.name} status={m.status} role={m.role} />
+                {m.id !== actor.id && m.status !== "revoked" && (m.role !== "super_admin" || can(actor.role, "roles.grantSuperAdmin")) && (
+                  <MemberActions
+                    userId={m.id}
+                    name={m.name}
+                    status={m.status}
+                    role={m.role}
+                    canGrantSuperAdmin={can(actor.role, "roles.grantSuperAdmin")}
+                  />
                 )}
               </li>
             );

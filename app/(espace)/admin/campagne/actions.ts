@@ -2,7 +2,8 @@
 
 import { refresh } from "next/cache";
 import { z } from "zod";
-import { requirePermission } from "@/lib/auth/session";
+import { requirePermission, requireUser } from "@/lib/auth/session";
+import { resetAllVotes, ResetError } from "@/lib/reset-service";
 import { db } from "@/lib/db";
 import { campaignStatus } from "@/lib/db/schema";
 import { EvaluationError, setCampaignStatus, setSpecificCriterion } from "@/lib/evaluation-service";
@@ -39,4 +40,29 @@ export async function saveSpecificCriterion(_prev: CampaignFormState, formData: 
   }
   refresh();
   return { ok: true, at: Date.now() };
+}
+
+export type ResetState = { error?: string; ok?: string; at?: number } | undefined;
+
+/** Réinitialisation de tous les votes : le droit (Super Admin) est revérifié dans le service. */
+export async function resetVotesAction(_prev: ResetState, formData: FormData): Promise<ResetState> {
+  const actor = await requireUser();
+  try {
+    const r = await resetAllVotes(
+      db,
+      actor,
+      { reason: String(formData.get("reason") ?? ""), confirmation: String(formData.get("confirmation") ?? "") },
+      await getRequestMeta(),
+    );
+    refresh();
+    return {
+      ok: `${r.evaluations} évaluation(s) effacée(s), dont ${r.submitted} soumise(s).${
+        r.previousStatus !== r.newStatus ? " La campagne est repassée « en préparation »." : ""
+      } Tous les membres ont été notifiés.`,
+      at: Date.now(),
+    };
+  } catch (e) {
+    if (e instanceof ResetError) return { error: e.message, at: Date.now() };
+    throw e;
+  }
 }

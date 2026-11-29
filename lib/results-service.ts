@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { csvCell } from "./audit-labels";
-import { can } from "./auth/permissions";
+import { can, VOTING_ROLES } from "./auth/permissions";
 import {
   auditLogs,
   campaignResults,
@@ -98,7 +98,7 @@ export async function computeResults(db: AnyDb | AnyTx, campaign: CampaignRow): 
     db
       .select({ categoryId: juryAssignments.categoryId, userId: juryAssignments.userId })
       .from(juryAssignments)
-      .innerJoin(users, and(eq(users.id, juryAssignments.userId), eq(users.role, "juror"), eq(users.status, "active")))
+      .innerJoin(users, and(eq(users.id, juryAssignments.userId), inArray(users.role, [...VOTING_ROLES]), eq(users.status, "active")))
       .where(inArray(juryAssignments.categoryId, catIds)),
     db
       .select({ nominationId: juryRecusals.nominationId, userId: juryRecusals.userId })

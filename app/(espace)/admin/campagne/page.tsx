@@ -10,7 +10,9 @@ import { db } from "@/lib/db";
 import { categories } from "@/lib/db/schema";
 import { allowedTransitions, SPECIFIC_DESCRIPTION_MAX, SPECIFIC_LABEL_MAX } from "@/lib/evaluation-service";
 import { getCurrentCampaign } from "@/lib/queries";
+import { RESET_CONFIRM_WORD, votesSummary } from "@/lib/reset-service";
 import { CampaignStatusForm, SpecificCriterionForm } from "./campaign-forms";
+import { ResetVotes } from "./reset-votes";
 
 export const metadata: Metadata = { title: "Paramètres de campagne" };
 
@@ -35,6 +37,7 @@ async function Campaign() {
     .where(eq(categories.campaignId, campaign.id))
     .orderBy(asc(categories.number));
   const defined = cats.filter((c) => c.specificCriterionLabel).length;
+  const votes = can(user.role, "votes.reset") ? await votesSummary(db, user) : null;
 
   return (
     <>
@@ -89,6 +92,14 @@ async function Campaign() {
           ))}
         </ul>
       </section>
+      {votes && (
+        <ResetVotes
+          submitted={votes.submitted}
+          drafts={votes.drafts}
+          campaignStatus={votes.campaignStatus}
+          confirmWord={RESET_CONFIRM_WORD}
+        />
+      )}
     </>
   );
 }
