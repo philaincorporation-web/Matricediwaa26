@@ -99,11 +99,6 @@ async function CategoryGrid() {
                   >
                     {status}
                   </span>
-                  {!c.hasSpecificCriterion && (
-                    <span className="pill bg-danger/10 text-danger" title="Critère spécifique (30 %) non encore fourni">
-                      Critère spécifique manquant
-                    </span>
-                  )}
                   <span className="ml-auto font-semibold tabular-nums text-muted">
                     {isJuror ? "Mes évaluations" : "Reçues"} {c.submittedCount}/{c.expectedCount}
                   </span>

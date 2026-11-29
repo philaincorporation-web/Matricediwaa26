@@ -48,15 +48,7 @@ export function CampaignStatusForm({
       <span className="flex-1" />
       {transitions.map((to) => {
         const base = TRANSITION_LABELS[to] ?? { label: STATUS_LABELS[to] ?? to, confirm: "Confirmer ?" };
-        const t =
-          to === "open" && missingSpecific > 0
-            ? {
-                ...base,
-                confirm: `${base.confirm}
-
-Attention : ${missingSpecific} catégorie(s) sur ${totalCategories} n'ont pas de critère spécifique et resteront fermées à la saisie.`,
-              }
-            : base;
+        const t = base;
         return (
           <button
             key={to}
@@ -73,12 +65,10 @@ Attention : ${missingSpecific} catégorie(s) sur ${totalCategories} n'ont pas de
           </button>
         );
       })}
-      {(status === "preparation" || status === "open" || status === "closed") && missingSpecific > 0 && (
-        <p className="w-full rounded-xl bg-danger/10 px-4 py-2.5 text-sm font-medium text-danger">
-          {missingSpecific === totalCategories
-            ? "Aucun critère spécifique n'est défini : même notation ouverte, les jurés ne peuvent noter aucune catégorie."
-            : `${missingSpecific} catégorie(s) sans critère spécifique : elles restent fermées à la saisie.`}{" "}
-          Renseignez-les ci-dessous.
+      {missingSpecific > 0 && (
+        <p className="w-full rounded-xl bg-ground px-4 py-2.5 text-sm text-muted">
+          {missingSpecific} catégorie(s) sur {totalCategories} utilisent la définition générale du critère spécifique de la note
+          explicative (§ III). Elles sont notables ; vous pouvez préciser leur intitulé ci-dessous si l&apos;organisation le souhaite.
         </p>
       )}
       {state?.error && <p className="w-full text-sm font-medium text-danger">{state.error}</p>}

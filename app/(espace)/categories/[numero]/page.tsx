@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { Avatar } from "@/components/avatar";
 import { EmptyState, PageHeader, SkeletonBlock } from "@/components/page-header";
 import { getCategoryDetail, type NominationRow } from "@/lib/queries";
+import { specificCriterionFor } from "@/lib/scoring/matrix";
 
 export const metadata: Metadata = { title: "Catégorie" };
 
@@ -34,6 +35,7 @@ async function Category({ params }: { params: Params }) {
   const detail = await getCategoryDetail(number);
   if (!detail) notFound();
   const { category, nominations } = detail;
+  const specific = specificCriterionFor(category);
 
   return (
     <>
@@ -51,19 +53,10 @@ async function Category({ params }: { params: Params }) {
 
       <section className="card mb-6 flex flex-wrap items-center gap-4 p-5">
         <span className="pill bg-champagne text-gold-ink">Critère spécifique · 30 %</span>
-        {category.specificCriterionLabel ? (
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold">{category.specificCriterionLabel}</p>
-            {category.specificCriterionDescription && (
-              <p className="text-sm text-muted">{category.specificCriterionDescription}</p>
-            )}
-          </div>
-        ) : (
-          <p className="flex-1 text-sm text-danger">
-            Non encore communiqué par l&apos;organisation. La notation de cette catégorie restera fermée tant qu&apos;il
-            n&apos;est pas renseigné.
-          </p>
-        )}
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold">{specific.label}</p>
+          <p className="text-sm text-muted">{specific.description}</p>
+        </div>
       </section>
 
       {nominations.length === 0 ? (

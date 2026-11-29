@@ -50,7 +50,7 @@ async function Dashboard() {
         actions={<CampaignStatus status={campaign.status} />}
       />
 
-      {isJuror && <VotingStatus status={campaign.status} withoutCriterion={stats.missingSpecific} total={stats.categoryCount} />}
+      {isJuror && <VotingStatus status={campaign.status} />}
 
       {isJuror && stats.categoryCount === 0 ? (
         <EmptyState title="Aucune catégorie ne vous est encore affectée.">
@@ -150,12 +150,6 @@ async function Dashboard() {
             )}
           </section>
 
-          {!isJuror && stats.missingSpecific > 0 && (
-            <p className="mt-6 rounded-2xl bg-champagne px-5 py-4 text-sm">
-              <strong>{stats.missingSpecific} catégorie{stats.missingSpecific > 1 ? "s n'ont" : " n'a"} pas encore de critère spécifique</strong>{" "}
-              (30 % de la note). La notation ne pourra pas être ouverte tant qu&apos;ils ne sont pas renseignés.
-            </p>
-          )}
         </>
       )}
     </>
@@ -208,7 +202,7 @@ function DashboardSkeleton() {
 }
 
 /** Dit clairement au juré s'il peut noter maintenant, et sinon pourquoi. */
-function VotingStatus({ status, withoutCriterion, total }: { status: string; withoutCriterion: number; total: number }) {
+function VotingStatus({ status }: { status: string }) {
   let tone = "bg-success/10 text-success";
   let message: React.ReactNode = "La notation est ouverte : vous pouvez évaluer les nominations de vos catégories.";
   if (status === "preparation") {
@@ -217,12 +211,6 @@ function VotingStatus({ status, withoutCriterion, total }: { status: string; wit
   } else if (status !== "open") {
     tone = "bg-champagne text-ink";
     message = "La notation est clôturée : les évaluations ne peuvent plus être saisies ni modifiées.";
-  } else if (withoutCriterion > 0) {
-    tone = "bg-champagne text-ink";
-    message =
-      withoutCriterion === total
-        ? "La notation est ouverte, mais aucune catégorie n'a encore de critère spécifique : la saisie reste fermée pour l'instant."
-        : `La notation est ouverte. ${withoutCriterion} catégorie${withoutCriterion > 1 ? "s attendent" : " attend"} encore son critère spécifique et ${withoutCriterion > 1 ? "restent fermées" : "reste fermée"} à la saisie.`;
   }
   return (
     <p role="status" className={`mb-6 flex items-start gap-3 rounded-2xl px-5 py-3 text-sm font-medium ${tone}`}>

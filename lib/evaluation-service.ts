@@ -24,7 +24,7 @@ import {
 } from "./db/schema";
 import type { AnyDb, AnyTx } from "./db/types";
 import { computeEvaluation, isValidScore, type Scores } from "./scoring/compute";
-import { CRITERION_CODES, type Criterion, type CriterionCode } from "./scoring/matrix";
+import { CRITERION_CODES, specificCriterionFor, type Criterion, type CriterionCode } from "./scoring/matrix";
 
 export class EvaluationError extends Error {}
 
@@ -38,12 +38,16 @@ type CampaignStatus = (typeof campaigns.$inferSelect)["status"];
 
 /* ───────────── Matrice de la campagne ───────────── */
 
-/** Critères figés avec la campagne ; le 5ᵉ prend l'intitulé spécifique de la catégorie. */
+/**
+ * Critères figés avec la campagne. Le 5ᵉ est le critère spécifique de la catégorie : son intitulé défini,
+ * sinon la définition générale de la note explicative appliquée à la catégorie (jamais bloquant).
+ */
 export async function loadCriteria(
   db: AnyDb | AnyTx,
   campaignId: string,
-  category: { specificCriterionLabel: string | null; specificCriterionDescription: string | null },
+  category: { name: string; specificCriterionLabel: string | null; specificCriterionDescription: string | null },
 ): Promise<Criterion[]> {
+  const specific = specificCriterionFor(category);
   const rows = await db
     .select()
     .from(campaignCriteria)
@@ -58,11 +62,8 @@ export async function loadCriteria(
     return {
       code: r.code as CriterionCode,
       weight: r.weight,
-      label: isSpecific && category.specificCriterionLabel ? category.specificCriterionLabel : r.label,
-      description:
-        isSpecific && category.specificCriterionLabel
-          ? (category.specificCriterionDescription ?? "Critère spécifique à la catégorie.")
-          : r.description,
+      label: isSpecific ? specific.label : r.label,
+      description: isSpecific ? specific.description : r.description,
     };
   });
 }
@@ -71,7 +72,7 @@ export async function loadCriteria(
 
 export type EvaluationAccess =
   | { canEvaluate: true }
-  | { canEvaluate: false; reason: "not_juror" | "campaign_not_open" | "missing_specific" | "recused" | "outside_window" };
+  | { canEvaluate: false; reason: "not_juror" | "campaign_not_open" | "recused" | "outside_window" };
 
 /**
  * Tout ce dont l'écran de notation a besoin, pour l'utilisateur courant uniquement.
@@ -157,7 +158,7 @@ export async function loadEvaluationContext(db: AnyDb, actor: Actor, categoryNum
     criteria,
     evaluation,
     scores,
-    access: evaluationAccess(actor, row.campaign, row.category, recused),
+    access: evaluationAccess(actor, row.campaign, recused),
     previous: index > 0 ? siblings[index - 1] : null,
     next: index >= 0 && index < siblings.length - 1 ? siblings[index + 1] : null,
     position: { index: index + 1, total: siblings.length },
@@ -167,7 +168,6 @@ export async function loadEvaluationContext(db: AnyDb, actor: Actor, categoryNum
 function evaluationAccess(
   actor: Actor,
   campaign: { status: CampaignStatus; opensAt: Date | null; closesAt: Date | null },
-  category: { specificCriterionLabel: string | null },
   recused: boolean,
   now = new Date(),
 ): EvaluationAccess {
@@ -177,7 +177,6 @@ function evaluationAccess(
   if ((campaign.opensAt && now < campaign.opensAt) || (campaign.closesAt && now > campaign.closesAt)) {
     return { canEvaluate: false, reason: "outside_window" };
   }
-  if (!category.specificCriterionLabel) return { canEvaluate: false, reason: "missing_specific" };
   return { canEvaluate: true };
 }
 
@@ -186,7 +185,6 @@ const ACCESS_MESSAGES: Record<Exclude<EvaluationAccess, { canEvaluate: true }>["
   recused: "Vous vous êtes récusé(e) pour cette nomination.",
   campaign_not_open: "La notation n'est pas ouverte.",
   outside_window: "La période de notation est terminée ou n'a pas commencé.",
-  missing_specific: "Le critère spécifique de cette catégorie n'a pas encore été défini par l'organisation.",
 };
 
 export function accessMessage(access: EvaluationAccess) {
@@ -251,7 +249,7 @@ export async function saveEvaluation(db: AnyDb, actor: Actor, input: SaveInput, 
       .select({ u: juryRecusals.userId })
       .from(juryRecusals)
       .where(and(eq(juryRecusals.userId, actor.id), eq(juryRecusals.nominationId, input.nominationId)));
-    const access = evaluationAccess(actor, ctx.campaign, ctx.category, Boolean(recusal));
+    const access = evaluationAccess(actor, ctx.campaign, Boolean(recusal));
     if (!access.canEvaluate) throw new EvaluationError(ACCESS_MESSAGES[access.reason]);
 
     const criteria = await loadCriteria(tx, ctx.campaign.id, ctx.category);

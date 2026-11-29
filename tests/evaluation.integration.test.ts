@@ -75,9 +75,23 @@ describe("conditions d'ouverture", () => {
     await rejects(draft(juryA, nominationIds[0], { impact: 4 }), /pas ouverte/);
   });
 
-  it("refuse la saisie tant que le critère spécifique n'est pas défini", async () => {
+  it("sans intitulé précisé, la catégorie reste notable avec la définition générale de la note (§ III)", async () => {
     await setCampaignStatus(db, superAdmin, campaignId, "open", meta);
-    await rejects(draft(juryA, nominationIds[0], { impact: 4 }), /critère spécifique/);
+    const ctx = await loadEvaluationContext(db, juryA, category.number, nominationIds[0]);
+    expect(ctx?.access).toEqual({ canEvaluate: true });
+    const specific = ctx!.criteria.find((c) => c.code === "specific")!;
+    expect(specific).toMatchObject({ label: "Critère spécifique à la catégorie", weight: 30 });
+    expect(specific.description).toContain("« Femme artiste africaine chanteuse digitale de l'année »");
+    expect(specific.description).toContain("exigences particulières de sa discipline");
+    await expect(draft(juryA, nominationIds[0], { impact: 4 })).resolves.toMatchObject({ status: "draft" });
+  });
+
+  it("reprend les exemples de critères spécifiques de la note explicative", async () => {
+    const byNumber = async (n: number) => (await db.select().from(categories).where(eq(categories.number, n)))[0].specificCriterionLabel;
+    expect(await byNumber(14)).toBe("Niveau d'innovation technologique");
+    expect(await byNumber(17)).toBe("Leadership entrepreneurial digital");
+    expect(await byNumber(23)).toBe("Qualité de la transformation numérique menée");
+    expect(await byNumber(6)).toBeNull();
   });
 
   it("seul un Super Admin définit le critère spécifique", async () => {

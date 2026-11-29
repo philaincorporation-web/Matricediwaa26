@@ -2,13 +2,13 @@
  * Import idempotent du référentiel officiel (campagne, matrice, catégories, nominé(e)s, nominations).
  * Sans dépendance à Next.js : utilisé par scripts/seed.ts et par les tests d'intégration.
  */
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import { CATEGORIES_2026, SOURCE_DOCUMENT, type SourceCategory } from "../data/nominations-2026";
 import { buildIntegrityReport, normalizeName } from "./data-integrity";
 import * as schema from "./db/schema";
 import type { AnyDb } from "./db/types";
 import { assertMatrixIsValid } from "./scoring/compute";
-import { MATRIX_VERSION, OFFICIAL_CRITERIA } from "./scoring/matrix";
+import { MATRIX_VERSION, NOTE_SPECIFIC_EXAMPLES, OFFICIAL_CRITERIA } from "./scoring/matrix";
 
 export async function importReferential(db: AnyDb, source: SourceCategory[] = CATEGORIES_2026) {
   const report = buildIntegrityReport(source);
@@ -19,7 +19,7 @@ export async function importReferential(db: AnyDb, source: SourceCategory[] = CA
   }
   assertMatrixIsValid();
 
-  const { auditLogs, campaignCriteria, campaigns, categories, nominations, nominees } = schema;
+  const { auditLogs, campaignCriteria, campaigns, categories, evaluations, nominations, nominees } = schema;
 
   return db.transaction(async (tx) => {
     await tx
@@ -28,7 +28,13 @@ export async function importReferential(db: AnyDb, source: SourceCategory[] = CA
       .onConflictDoNothing({ target: campaigns.year });
     const [campaign] = await tx.select().from(campaigns).where(eq(campaigns.year, 2026));
 
-    // Matrice figée avec la campagne : jamais réécrite si elle existe déjà.
+    // Matrice de la campagne. Les textes suivent la note explicative tant qu'aucune évaluation n'est soumise ;
+    // ensuite elle est figée. Les pondérations ne sont jamais modifiées ici.
+    const [submitted] = await tx
+      .select({ n: count() })
+      .from(evaluations)
+      .where(and(eq(evaluations.campaignId, campaign.id), inArray(evaluations.status, ["submitted", "resubmitted"])));
+    const matrixOpen = submitted.n === 0;
     await tx
       .insert(campaignCriteria)
       .values(
@@ -41,7 +47,10 @@ export async function importReferential(db: AnyDb, source: SourceCategory[] = CA
           position: i + 1,
         })),
       )
-      .onConflictDoNothing();
+      .onConflictDoUpdate({
+        target: [campaignCriteria.campaignId, campaignCriteria.code],
+        set: matrixOpen ? { label: sql`excluded.label`, description: sql`excluded.description` } : { label: campaignCriteria.label },
+      });
 
     // Import par lots : quelques requêtes au lieu d'une par ligne (latence réseau vers Neon).
     // L'intitulé officiel fait foi : mis à jour s'il a changé dans la source.
@@ -54,6 +63,19 @@ export async function importReferential(db: AnyDb, source: SourceCategory[] = CA
       })
       .returning({ id: categories.id, number: categories.number });
     const categoryIdByNumber = new Map(categoryRows.map((c) => [c.number, c.id]));
+
+    // Exemples de critères spécifiques de la note (§ III), sans écraser un intitulé déjà défini.
+    for (const example of NOTE_SPECIFIC_EXAMPLES) {
+      const categoryId = categoryIdByNumber.get(example.categoryNumber);
+      if (!categoryId) continue;
+      await tx
+        .update(categories)
+        .set({
+          specificCriterionLabel: example.criterion,
+          specificCriterionDescription: `Critère spécifique de la catégorie (30 %), cité en exemple par la note explicative pour « ${example.noteLabel} ».`,
+        })
+        .where(and(eq(categories.id, categoryId), isNull(categories.specificCriterionLabel)));
+    }
 
     // Une seule fiche par nominé(e), même présent(e) dans plusieurs catégories.
     const uniqueNominees = new Map<string, string>();

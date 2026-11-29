@@ -88,7 +88,7 @@ async function Tracking() {
         </div>
       </section>
 
-      {(totals.categoriesWithoutJury > 0 || totals.categoriesWithoutSpecific > 0 || t.campaign.status !== "open") && (
+      {(totals.categoriesWithoutJury > 0 || t.campaign.status !== "open") && (
         <ul className="mt-6 space-y-2 text-sm">
           {t.campaign.status !== "open" && (
             <Alert>
@@ -102,12 +102,6 @@ async function Tracking() {
             <Alert>
               {totals.categoriesWithoutJury} catégorie{totals.categoriesWithoutJury > 1 ? "s n'ont" : " n'a"} aucun juré
               affecté : elles ne pourront pas être traitées.
-            </Alert>
-          )}
-          {totals.categoriesWithoutSpecific > 0 && (
-            <Alert>
-              {totals.categoriesWithoutSpecific} catégorie{totals.categoriesWithoutSpecific > 1 ? "s" : ""} sans critère
-              spécifique : la notation y reste fermée.
             </Alert>
           )}
         </ul>

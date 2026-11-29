@@ -69,8 +69,9 @@ async function Campaign() {
           </span>
         </div>
         <p className="mt-1 max-w-3xl text-sm text-muted">
-          Saisissez les intitulés officiels transmis par l&apos;organisation, sans les reformuler. Une catégorie ne peut
-          être notée qu&apos;une fois son critère défini, et ce critère est figé dès la première évaluation soumise.
+          Selon la note explicative (§ III), chaque catégorie est évaluée sur un critère correspondant à son cœur
+          d&apos;activité. Sans intitulé précisé, la définition générale de la note s&apos;applique et la catégorie reste notable.
+          Un intitulé saisi ici est figé dès la première évaluation soumise dans la catégorie.
         </p>
         <ul className="mt-4 divide-y divide-line">
           {cats.map((c) => (

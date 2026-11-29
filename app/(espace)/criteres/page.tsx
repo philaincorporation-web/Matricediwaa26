@@ -1,38 +1,91 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/page-header";
-import { MATRIX_VERSION, OFFICIAL_CRITERIA, SCALE } from "@/lib/scoring/matrix";
+import { MATRIX_SOURCE, NOTE_SPECIFIC_EXAMPLES, OFFICIAL_CRITERIA, SCALE } from "@/lib/scoring/matrix";
 import { Simulator } from "./simulator";
 
 export const metadata: Metadata = { title: "Critères et matrice" };
 
-/** Contenu de référence, identique pour tous : rendu statiquement depuis la matrice centrale. */
+const transversal = OFFICIAL_CRITERIA.filter((c) => c.code !== "specific");
+const specific = OFFICIAL_CRITERIA.find((c) => c.code === "specific")!;
+
+/** Reprise fidèle de la note explicative du système de notation (§ I à IV). */
 export default function CriteriaPage() {
   return (
     <>
       <PageHeader
-        eyebrow={`Matrice officielle · ${MATRIX_VERSION}`}
+        eyebrow={MATRIX_SOURCE}
         title="Critères et matrice de notation"
-        description="Quatre critères transversaux (70 %) communs à toutes les catégories, et un critère spécifique à chaque catégorie (30 %)."
+        description="L'outil central qui permet au jury d'apprécier, de manière uniforme, équitable et transparente, les performances des candidates dans chaque catégorie."
       />
 
       <div className="grid gap-6 xl:grid-cols-[1fr_24rem]">
-        <section className="card p-6">
-          <h2 className="text-sm font-semibold">Les cinq critères</h2>
-          <ul className="mt-4 space-y-5">
-            {OFFICIAL_CRITERIA.map((c) => (
-              <li key={c.code} className="grid grid-cols-[4.5rem_1fr] gap-4">
-                <div>
-                  <p className="text-2xl font-extrabold tabular-nums text-gold-ink">{c.weight} %</p>
-                  <WeightDots weight={c.weight} />
-                </div>
-                <div>
-                  <p className="font-bold">{c.label}</p>
-                  <p className="mt-1 text-sm text-muted">{c.description}</p>
-                </div>
+        <div className="space-y-6">
+          <section className="card p-6">
+            <p className="eyebrow">I · Principes généraux</p>
+            <ul className="mt-3 space-y-2 text-sm">
+              <li className="flex gap-3">
+                <span className="w-14 shrink-0 text-lg font-extrabold tabular-nums text-gold-ink">70 %</span>
+                <span>Des critères transversaux, communs à toutes les catégories.</span>
               </li>
-            ))}
-          </ul>
-        </section>
+              <li className="flex gap-3">
+                <span className="w-14 shrink-0 text-lg font-extrabold tabular-nums text-gold-ink">30 %</span>
+                <span>Un critère spécifique lié à la catégorie de la candidate.</span>
+              </li>
+            </ul>
+            <p className="mt-3 text-sm text-muted">
+              Chaque critère possède une pondération qui, appliquée à la note obtenue, permet de calculer un score pondéré. Le total de
+              l&apos;ensemble des scores pondérés donne la note finale de la candidate.
+            </p>
+          </section>
+
+          <section className="card p-6">
+            <p className="eyebrow">II · Critères transversaux (70 % de la note)</p>
+            <p className="mt-2 text-sm text-muted">Identiques pour toutes les catégories afin d&apos;assurer une base d&apos;évaluation commune.</p>
+            <ol className="mt-4 space-y-5">
+              {transversal.map((c, i) => (
+                <li key={c.code} className="grid grid-cols-[4.5rem_1fr] gap-4">
+                  <div>
+                    <p className="text-2xl font-extrabold tabular-nums text-gold-ink">{c.weight} %</p>
+                    <WeightDots weight={c.weight} />
+                  </div>
+                  <div>
+                    <p className="font-bold">
+                      {i + 1}. {c.label}
+                    </p>
+                    <p className="mt-1 text-sm text-muted">{c.description}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
+
+          <section className="card p-6">
+            <p className="eyebrow">III · Critère spécifique par catégorie (30 % de la note)</p>
+            <div className="mt-4 grid grid-cols-[4.5rem_1fr] gap-4">
+              <div>
+                <p className="text-2xl font-extrabold tabular-nums text-gold-ink">{specific.weight} %</p>
+                <WeightDots weight={specific.weight} />
+              </div>
+              <div className="text-sm">
+                <p>
+                  Chaque catégorie comporte un critère spécifique correspondant à son cœur d&apos;activité. Il permet d&apos;apprécier la
+                  performance de la candidate selon les exigences particulières de sa discipline.
+                </p>
+                <p className="mt-3 font-semibold">Par exemple :</p>
+                <ul className="mt-1 space-y-1">
+                  {NOTE_SPECIFIC_EXAMPLES.map((e) => (
+                    <li key={e.noteLabel}>
+                      · <strong>{e.noteLabel}</strong> : {e.criterion.charAt(0).toLowerCase() + e.criterion.slice(1)}.
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-3 text-muted">
+                  Sur l&apos;écran de notation, le critère spécifique de la catégorie évaluée est rappelé au-dessus des notes.
+                </p>
+              </div>
+            </div>
+          </section>
+        </div>
 
         <div className="space-y-6">
           <section className="card p-6">
@@ -53,14 +106,13 @@ export default function CriteriaPage() {
           </section>
 
           <section className="card p-6">
-            <h2 className="text-sm font-semibold">Formule officielle</h2>
-            <p className="mt-3 rounded-xl bg-ground px-4 py-3 text-center text-sm font-semibold">
-              Score pondéré = (note ÷ 5) × pondération
-            </p>
+            <p className="eyebrow">IV · Méthode de calcul des scores</p>
+            <p className="mt-3 rounded-xl bg-ground px-4 py-3 text-center text-sm font-semibold">Score = (Note / 5) × Pondération</p>
             <p className="mt-3 text-sm text-muted">
-              Exemple : une note de 4 sur 5 en Impact donne (4 ÷ 5) × 25 = <strong className="text-ink">20 points</strong>. La
-              somme des cinq scores pondérés donne une note sur 100, comprise entre 20 et 100.
+              Exemple : si une candidate obtient une note de 4/5 pour « Impact » (pondération 25 %), alors son score est :{" "}
+              <strong className="text-ink">(4 ÷ 5) × 25 = 20 %</strong>.
             </p>
+            <p className="mt-2 text-sm text-muted">La somme des scores obtenus pour les cinq critères donne la note finale sur 100 %.</p>
           </section>
         </div>
       </div>
@@ -68,8 +120,8 @@ export default function CriteriaPage() {
       <section className="card mt-6 p-6">
         <h2 className="text-sm font-semibold">Simulateur</h2>
         <p className="mt-1 text-sm text-muted">
-          Pour vous familiariser avec la matrice. Rien n&apos;est enregistré ; le résultat officiel est toujours recalculé par le
-          serveur à la soumission.
+          Pour vous familiariser avec la matrice. Rien n&apos;est enregistré ; le résultat officiel est toujours recalculé par le serveur à
+          la soumission.
         </p>
         <Simulator />
       </section>
