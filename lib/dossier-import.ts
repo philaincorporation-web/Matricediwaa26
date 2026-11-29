@@ -3,6 +3,7 @@
  * Rapproche chaque dossier d'une nomination officielle ; n'invente rien et ne crée aucune nomination.
  */
 import { and, eq, notInArray, sql } from "drizzle-orm";
+import { DRIVE_NAME_ALIASES } from "../data/nominations-2026";
 import { normalizeName } from "./data-integrity";
 import { auditLogs, campaigns, categories, nominationDocuments, nominationDossiers, nominations, nominees } from "./db/schema";
 import type { AnyDb } from "./db/types";
@@ -12,7 +13,7 @@ import {
   exportDocText,
   familyFromTitle,
   parseFiche,
-  stripStructure,
+  candidateNames,
   type Fetcher,
 } from "./drive-import";
 
@@ -67,7 +68,11 @@ export async function importDossiersFromDrive(db: AnyDb, fetcher: Fetcher, famil
     let matched = 0;
 
     for (const folder of dossierFolders) {
-      const nomination = byKey.get(normalizeName(stripStructure(folder.name)));
+      // Le nom complet d'abord (une parenthèse peut faire partie du nom officiel), puis sans les parenthèses finales.
+      const nomination = candidateNames(folder.name)
+        .flatMap((name) => [name, DRIVE_NAME_ALIASES[name]].filter((n): n is string => Boolean(n)))
+        .map((name) => byKey.get(normalizeName(name)))
+        .find(Boolean);
       const label = `${String(category.number).padStart(2, "0")} · ${folder.name}`;
       if (!nomination) {
         report.unmatchedFolders.push(`${label} (aucune nomination officielle correspondante)`);

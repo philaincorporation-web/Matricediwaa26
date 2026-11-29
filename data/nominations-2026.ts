@@ -283,3 +283,14 @@ export const CATEGORIES_2026: SourceCategory[] = [
     ],
   },
 ];
+
+/**
+ * Orthographes différentes entre le Drive des dossiers (fiches techniques) et la liste officielle ci-dessus.
+ * Elles servent uniquement à rattacher les dossiers ; les noms affichés restent ceux de la liste officielle
+ * tant que l'organisation n'a pas validé de correction.
+ * Source : fiches « FICHE TECHNIQUE DIWAA 2026 » (nom indiqué comme confirmé par la page officielle de vote).
+ */
+export const DRIVE_NAME_ALIASES: Readonly<Record<string, string>> = {
+  "Bussine MBADINGA": "Bussine MBADING",
+  "Deborah LUKALU": "Deborah LUKALU A",
+};

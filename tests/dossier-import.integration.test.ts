@@ -276,3 +276,16 @@ describe("consultation du dossier", () => {
     await expect(openDossierTarget(db, asJuror, blandine.id, "00000000-0000-0000-0000-000000000000")).rejects.toThrow(/introuvable/);
   });
 });
+
+describe("rapprochement des noms de dossier", () => {
+  it("garde une parenthèse qui fait partie du nom et retire plusieurs parenthèses finales", async () => {
+    const { candidateNames } = await import("@/lib/drive-import");
+    expect(candidateNames("Le Reflet (Nathalie ZEMO)(Réseau des femmes lève-toi)")).toEqual([
+      "Le Reflet (Nathalie ZEMO)(Réseau des femmes lève-toi)",
+      "Le Reflet (Nathalie ZEMO)",
+      "Le Reflet",
+    ]);
+    expect(candidateNames("Association X (AFPDD)")[0]).toBe("Association X (AFPDD)");
+    expect(candidateNames("Audrey MENGUE")).toEqual(["Audrey MENGUE"]);
+  });
+});

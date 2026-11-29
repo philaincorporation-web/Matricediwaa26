@@ -86,6 +86,23 @@ export function stripStructure(folderName: string) {
   return folderName.replace(/\s*\([^()]*\)\s*$/, "").trim();
 }
 
+/**
+ * Noms possibles d'un dossier, du plus fidèle au plus réduit : le nom complet (une parenthèse peut faire partie
+ * du nom officiel, ex. « … (AFPDD) »), puis en retirant une à une les parenthèses finales
+ * (ex. « Le Reflet (Nathalie ZEMO)(Réseau des femmes lève-toi) » → « Le Reflet »).
+ */
+export function candidateNames(folderName: string): string[] {
+  const names = [folderName.trim()];
+  let current = folderName.trim();
+  for (;;) {
+    const next = stripStructure(current);
+    if (next === current || next.length === 0) break;
+    names.push(next);
+    current = next;
+  }
+  return names;
+}
+
 export function classifyDocument(name: string): "cv" | "photo" | "portfolio" | "other" {
   const n = name.toLocaleLowerCase("fr");
   if (/^cv\b/.test(n)) return "cv";
