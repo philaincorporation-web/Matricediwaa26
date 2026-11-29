@@ -43,6 +43,13 @@
       "when": 1795951438923,
       "tag": "0005_jury_presidents",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795959761285,
+      "tag": "0006_nomination_posters",
+      "breakpoints": true
     }
   ]
 }

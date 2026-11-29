@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Avatar } from "@/components/avatar";
 import { EmptyState, PageHeader, SkeletonBlock } from "@/components/page-header";
+import { PosterAvatar } from "@/components/poster-avatar";
+import { posterUrls } from "@/lib/poster-service";
 import { getCategoryDetail, type NominationRow } from "@/lib/queries";
 import { specificCriterionFor } from "@/lib/scoring/matrix";
 
@@ -64,14 +65,26 @@ async function Category({ params }: { params: Params }) {
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {nominations.map((n) => (
-            <li key={n.id}>
-              <Link
-                href={`/categories/${category.number}/${n.id}`}
-                className="card group flex h-full items-center gap-4 p-4 transition-transform hover:-translate-y-0.5"
-              >
-              <Avatar name={n.displayName} src={n.photoUrl} size={48} color />
+            <li
+              key={n.id}
+              className="card group relative flex h-full items-center gap-4 p-4 transition-transform focus-within:-translate-y-0.5 hover:-translate-y-0.5"
+            >
+              {/* La pastille ouvre l'affiche ; le reste de la carte mène à l'évaluation. */}
+              <PosterAvatar
+                name={n.displayName}
+                poster={posterUrls(n.id, n.posterHash)}
+                fallbackSrc={n.photoUrl}
+                size={48}
+                caption={`${n.displayName} · Catégorie ${String(category.number).padStart(2, "0")}`}
+                className="z-10"
+              />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-bold group-hover:underline">{n.displayName}</p>
+                <Link
+                  href={`/categories/${category.number}/${n.id}`}
+                  className="block truncate text-sm font-bold after:absolute after:inset-0 after:rounded-[inherit] after:content-[''] group-hover:underline"
+                >
+                  {n.displayName}
+                </Link>
                 {n.headline && <p className="truncate text-xs text-muted">{n.headline}</p>}
                 {n.otherCategories > 0 && (
                   <p className="mt-0.5 text-xs text-muted">
@@ -81,7 +94,6 @@ async function Category({ params }: { params: Params }) {
                 )}
               </div>
               {n.myStatus && <StatusPill status={n.myStatus} />}
-              </Link>
             </li>
           ))}
         </ul>

@@ -9,6 +9,7 @@ import {
   evaluations,
   juryAssignments,
   juryRecusals,
+  nominationPosters,
   nominations,
   nominees,
   users,
@@ -171,6 +172,8 @@ export type NominationRow = {
   nomineeId: string;
   displayName: string;
   photoUrl: string | null;
+  /** Empreinte de l'affiche officielle, si elle a été importée. */
+  posterHash: string | null;
   headline: string | null;
   otherCategories: number;
   /** Statut personnel du juré ; null pour l'administration. */
@@ -199,11 +202,13 @@ export async function getCategoryDetail(number: number) {
       nomineeId: nominees.id,
       displayName: nominees.displayName,
       photoUrl: nominees.photoUrl,
+      posterHash: nominationPosters.sourceHash,
       headline: nominees.headline,
       otherCategories: sql<number>`(select count(*) - 1 from ${nominations} n2 where n2.nominee_id = ${nominees.id})`.mapWith(Number),
     })
     .from(nominations)
     .innerJoin(nominees, eq(nominees.id, nominations.nomineeId))
+    .leftJoin(nominationPosters, eq(nominationPosters.nominationId, nominations.id))
     .where(eq(nominations.categoryId, category.id))
     .orderBy(asc(nominations.position));
 

@@ -309,6 +309,34 @@ export const nominationDossiers = pgTable("nomination_dossiers", {
   syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Affiche officielle d'une nomination (visuel « Votez pour moi » publié par l'organisation).
+ * Une affiche par nomination : elle mentionne la catégorie et le code de nomination.
+ * Copie réduite conservée ici pour ne dépendre ni de la disponibilité ni des mises à jour du site public.
+ */
+export const nominationPosters = pgTable(
+  "nomination_posters",
+  {
+    nominationId: uuid("nomination_id")
+      .primaryKey()
+      .references(() => nominations.id, { onDelete: "cascade" }),
+    /** Vignette carrée recadrée sur la photo de l'affiche (pastille de profil). */
+    thumb: bytea("thumb").notNull(),
+    /** Affiche entière, réduite. */
+    poster: bytea("poster").notNull(),
+    /** Empreinte SHA-256 du fichier source : versionne les URL et évite les retéléchargements inutiles. */
+    sourceHash: text("source_hash").notNull(),
+    sourceUrl: text("source_url").notNull(),
+    /** Identifiant de la nomination sur le site officiel (« keyword »). */
+    sourceCode: text("source_code").notNull(),
+    syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("nomination_posters_thumb_size", sql`octet_length(${t.thumb}) <= 100000`),
+    check("nomination_posters_poster_size", sql`octet_length(${t.poster}) <= 1500000`),
+  ],
+);
+
 export const documentKind = pgEnum("document_kind", ["cv", "photo", "portfolio", "other"]);
 
 /** Pièces justificatives d'une nomination (fichiers du Drive). */

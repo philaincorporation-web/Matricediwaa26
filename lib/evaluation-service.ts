@@ -15,6 +15,7 @@ import {
   evaluations,
   juryAssignments,
   juryRecusals,
+  nominationPosters,
   nominations,
   nominees,
   nomineeLinks,
@@ -87,6 +88,7 @@ export async function loadEvaluationContext(db: AnyDb, actor: Actor, categoryNum
       nominationId: nominations.id,
       position: nominations.position,
       externalCode: nominations.externalCode,
+      posterHash: nominationPosters.sourceHash,
       category: categories,
       campaign: campaigns,
       nominee: nominees,
@@ -95,6 +97,7 @@ export async function loadEvaluationContext(db: AnyDb, actor: Actor, categoryNum
     .innerJoin(categories, eq(categories.id, nominations.categoryId))
     .innerJoin(campaigns, eq(campaigns.id, categories.campaignId))
     .innerJoin(nominees, eq(nominees.id, nominations.nomineeId))
+    .leftJoin(nominationPosters, eq(nominationPosters.nominationId, nominations.id))
     .where(and(eq(nominations.id, nominationId), eq(categories.number, categoryNumber)))
     .limit(1);
   if (!row) return null;
@@ -152,6 +155,7 @@ export async function loadEvaluationContext(db: AnyDb, actor: Actor, categoryNum
   return {
     nominationId,
     externalCode: row.externalCode,
+    posterHash: row.posterHash,
     category: row.category,
     campaign: row.campaign,
     nominee: row.nominee,

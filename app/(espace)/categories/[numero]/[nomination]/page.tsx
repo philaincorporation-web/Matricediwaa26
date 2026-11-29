@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { Avatar } from "@/components/avatar";
+import { PosterAvatar } from "@/components/poster-avatar";
 import { SkeletonBlock } from "@/components/page-header";
 import { isVotingRole } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/session";
@@ -10,6 +10,7 @@ import { db } from "@/lib/db";
 import { accessMessage, COMMENT_MAX, loadEvaluationContext } from "@/lib/evaluation-service";
 import { ownRecusal, RECUSAL_REASON_MAX, RECUSAL_REASON_MIN } from "@/lib/recusal-service";
 import { consultationSummary, getDossier } from "@/lib/dossier-service";
+import { posterUrls } from "@/lib/poster-service";
 import { DossierPanel } from "./dossier-panel";
 import { EvaluationForm } from "./evaluation-form";
 import { RecusalPanel } from "./recusal-panel";
@@ -78,7 +79,14 @@ async function Evaluation({ params }: { params: Params }) {
         <aside className="space-y-4 xl:sticky xl:top-10 xl:self-start">
           <section className="card p-6">
             <div className="flex flex-col items-center text-center">
-              <Avatar name={nominee.displayName} src={nominee.photoUrl} size={112} color />
+              <PosterAvatar
+                name={nominee.displayName}
+                poster={posterUrls(ctx.nominationId, ctx.posterHash)}
+                fallbackSrc={nominee.photoUrl}
+                size={112}
+                caption={`${nominee.displayName} · ${categoryLabel}`}
+              />
+              {ctx.posterHash && <p className="mt-2 text-xs text-muted">Touchez la photo pour voir l&apos;affiche officielle</p>}
               <p className="eyebrow mt-4">{categoryLabel}</p>
               <h1 className="mt-1 text-xl font-bold">{nominee.displayName}</h1>
               {nominee.headline && <p className="mt-1 text-sm text-muted">{nominee.headline}</p>}
