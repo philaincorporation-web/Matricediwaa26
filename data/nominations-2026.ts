@@ -4,7 +4,7 @@
  *
  * Les intitulés et noms sont recopiés tels quels, sans reformulation.
  * Toute correction (orthographe, doublon) doit être validée par l'organisation
- * avant d'être appliquée ici.
+ * avant d'être appliquée ici, et inscrite dans NAME_CORRECTIONS.
  */
 
 export type SourceCategory = {
@@ -60,8 +60,8 @@ export const CATEGORIES_2026: SourceCategory[] = [
     number: 5,
     name: "Femme artiste africaine gospel digitale de l'année",
     nominees: [
-      "Bussine MBADING",
-      "Deborah LUKALU A",
+      "Bussine MBADINGA",
+      "Deborah LUKALU",
       "Diane OMÉGA",
       "Faveur MUKOKO",
       "Geneviève BROU",
@@ -285,12 +285,11 @@ export const CATEGORIES_2026: SourceCategory[] = [
 ];
 
 /**
- * Orthographes différentes entre le Drive des dossiers (fiches techniques) et la liste officielle ci-dessus.
- * Elles servent uniquement à rattacher les dossiers ; les noms affichés restent ceux de la liste officielle
- * tant que l'organisation n'a pas validé de correction.
- * Source : fiches « FICHE TECHNIQUE DIWAA 2026 » (nom indiqué comme confirmé par la page officielle de vote).
+ * Corrections de noms validées par l'organisation (ancien nom → nom corrigé), le 30/11/2026 :
+ * orthographe des fiches techniques DIWAA 2026, confirmée par la page officielle de vote.
+ * L'import du référentiel renomme la fiche existante (mêmes dossiers, affiches et évaluations).
  */
-export const DRIVE_NAME_ALIASES: Readonly<Record<string, string>> = {
-  "Bussine MBADINGA": "Bussine MBADING",
-  "Deborah LUKALU": "Deborah LUKALU A",
+export const NAME_CORRECTIONS: Readonly<Record<string, string>> = {
+  "Bussine MBADING": "Bussine MBADINGA",
+  "Deborah LUKALU A": "Deborah LUKALU",
 };

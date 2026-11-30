@@ -9,7 +9,6 @@
 import { createHash } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import sharp from "sharp";
-import { DRIVE_NAME_ALIASES } from "../data/nominations-2026";
 import { normalizeName } from "./data-integrity";
 import { auditLogs, campaigns, categories, nominationPosters, nominations, nominees } from "./db/schema";
 import type { AnyDb } from "./db/types";
@@ -71,9 +70,7 @@ export function matchPosters(official: OfficialNomination[], site: SiteNominee[]
       (s) =>
         !used.has(s.siteId) &&
         comparable(s.categoryName) === comparable(n.categoryName) &&
-        candidateNames(s.pseudo)
-          .flatMap((name) => [name, DRIVE_NAME_ALIASES[name]].filter((x): x is string => Boolean(x)))
-          .some((name) => comparable(name) === target),
+        candidateNames(s.pseudo).some((name) => comparable(name) === target),
     );
     if (candidates.length === 1) {
       matches.set(n.id, candidates[0]);

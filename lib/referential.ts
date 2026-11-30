@@ -4,7 +4,7 @@
  */
 import { and, count, eq, inArray, isNull, sql } from "drizzle-orm";
 import { officialDefinition } from "../data/category-definitions-2026";
-import { CATEGORIES_2026, SOURCE_DOCUMENT, type SourceCategory } from "../data/nominations-2026";
+import { CATEGORIES_2026, NAME_CORRECTIONS, SOURCE_DOCUMENT, type SourceCategory } from "../data/nominations-2026";
 import { buildIntegrityReport, normalizeName } from "./data-integrity";
 import * as schema from "./db/schema";
 import type { AnyDb } from "./db/types";
@@ -81,6 +81,20 @@ export async function importReferential(db: AnyDb, source: SourceCategory[] = CA
         .where(and(eq(categories.id, categoryId), isNull(categories.specificCriterionLabel)));
     }
 
+    // Corrections de noms validées : on renomme la fiche existante plutôt que d'en créer une nouvelle,
+    // pour que dossiers, affiches et évaluations restent rattachés.
+    let renamedNominees = 0;
+    for (const [from, to] of Object.entries(NAME_CORRECTIONS)) {
+      const [target] = await tx.select({ id: nominees.id }).from(nominees).where(eq(nominees.normalizedName, normalizeName(to)));
+      if (target) continue;
+      const renamed = await tx
+        .update(nominees)
+        .set({ displayName: to, normalizedName: normalizeName(to) })
+        .where(eq(nominees.normalizedName, normalizeName(from)))
+        .returning({ id: nominees.id });
+      renamedNominees += renamed.length;
+    }
+
     // Une seule fiche par nominé(e), même présent(e) dans plusieurs catégories.
     const uniqueNominees = new Map<string, string>();
     for (const cat of source) {
@@ -125,6 +139,7 @@ export async function importReferential(db: AnyDb, source: SourceCategory[] = CA
         nominations: report.nominationCount,
         uniqueNominees: report.uniqueNomineeCount,
         createdNominations,
+        ...(renamedNominees > 0 && { renamedNominees, corrections: NAME_CORRECTIONS }),
       },
     });
 
