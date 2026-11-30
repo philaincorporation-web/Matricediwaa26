@@ -13,6 +13,7 @@ import { normalizeName } from "./data-integrity";
 import { auditLogs, campaigns, categories, nominationPosters, nominations, nominees } from "./db/schema";
 import type { AnyDb } from "./db/types";
 import { candidateNames } from "./drive-import";
+import { MANUAL_POSTER_SOURCE, PHOTO_FRAME } from "./poster-frame";
 
 export const VOTE_PAGE_URL = "https://digiewomenawards.com/vote";
 /** Seul hôte depuis lequel une image est téléchargée. */
@@ -80,11 +81,6 @@ export function matchPosters(official: OfficialNomination[], site: SiteNominee[]
   return { matches, unusedSite: site.filter((s) => !used.has(s.siteId)) };
 }
 
-/**
- * Toutes les affiches suivent le même gabarit carré : la photo est dans le cadre de gauche.
- * Proportions mesurées sur les affiches 2026 (3000 × 3000 px).
- */
-const PHOTO_FRAME = { left: 0.118, top: 0.445, size: 0.281 };
 
 export async function renderPoster(source: Uint8Array) {
   const image = sharp(source, { limitInputPixels: 50_000_000 });
@@ -125,6 +121,7 @@ export type PosterImportReport = {
   matched: number;
   updated: number;
   unchanged: number;
+  keptManual: number;
   withoutPoster: string[];
   notInOfficialList: string[];
   failures: string[];
@@ -162,6 +159,7 @@ export async function importPostersFromSite(db: AnyDb, fetcher: BinaryFetcher, p
     matched: matches.size,
     updated: 0,
     unchanged: 0,
+    keptManual: 0,
     withoutPoster: official.filter((n) => !matches.has(n.id)).map(label),
     notInOfficialList: unusedSite.map((s) => `${s.pseudo} (${s.code}) · ${s.categoryName}`),
     failures: [],
@@ -172,6 +170,11 @@ export async function importPostersFromSite(db: AnyDb, fetcher: BinaryFetcher, p
     if (!s) return false;
     if (existing.get(n.id) === s.imageUrl) {
       report.unchanged++;
+      return false;
+    }
+    // Affiche envoyée à la main par la direction : elle prime sur celle du site.
+    if (existing.get(n.id) === MANUAL_POSTER_SOURCE) {
+      report.keptManual++;
       return false;
     }
     return true;

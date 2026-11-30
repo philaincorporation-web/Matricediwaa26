@@ -10,7 +10,8 @@ import sharp from "sharp";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as schema from "@/lib/db/schema";
 import { importPostersFromSite, matchPosters, parseVotePage, VOTE_PAGE_URL, type BinaryFetcher } from "@/lib/poster-import";
-import { getPoster, posterUrls } from "@/lib/poster-service";
+import { getPoster, PosterError, posterUrls, removePoster, saveUploadedPoster } from "@/lib/poster-service";
+import { MANUAL_POSTER_SOURCE, thumbnailCrop } from "@/lib/poster-frame";
 import { importReferential } from "@/lib/referential";
 
 const db = drizzle(new PGlite(), { schema });
@@ -138,5 +139,58 @@ describe("import des affiches", () => {
     expect(r).toMatchObject({ matched: 3, updated: 0, unchanged: 2 });
     expect(downloads).toEqual([]);
     expect((await db.select().from(nominationPosters)).length).toBe(2);
+  });
+});
+
+describe("affiche envoyée à la main", () => {
+  const jpeg = async (w: number, h: number) =>
+    new Uint8Array(await sharp({ create: { width: w, height: h, channels: 3, background: "#123456" } }).jpeg().toBuffer());
+  const meta = { ip: null };
+  let sa: { id: string; role: "super_admin" };
+  let juror: { id: string; role: "juror" };
+
+  beforeAll(async () => {
+    const [a] = await db.insert(schema.users).values({ email: "sa-aff@example.org", name: "SA", role: "super_admin", status: "active" }).returning();
+    const [j] = await db.insert(schema.users).values({ email: "jure-aff@example.org", name: "Juré", role: "juror", status: "active" }).returning();
+    sa = { id: a.id, role: "super_admin" };
+    juror = { id: j.id, role: "juror" };
+  });
+
+  it("cadre la pastille sur la photo d'une affiche carrée, sinon vers le haut de l'image", () => {
+    expect(thumbnailCrop(3000, 3000)).toEqual({ left: 354, top: 1335, size: 843 });
+    expect(thumbnailCrop(1000, 2000)).toEqual({ left: 0, top: 150, size: 1000 });
+    expect(thumbnailCrop(2000, 1000)).toEqual({ left: 500, top: 0, size: 1000 });
+  });
+
+  it("est réservée à la direction, en JPEG uniquement", async () => {
+    const id = await nominationOf(4, "ActivSpaces");
+    const files = { thumb: await jpeg(256, 256), poster: await jpeg(1400, 1400) };
+    await expect(saveUploadedPoster(db, juror, id, files, meta)).rejects.toBeInstanceOf(PosterError);
+    const png = new Uint8Array(await sharp({ create: { width: 10, height: 10, channels: 3, background: "#fff" } }).png().toBuffer());
+    await expect(saveUploadedPoster(db, sa, id, { thumb: png, poster: files.poster }, meta)).rejects.toThrow(/JPEG/);
+  });
+
+  it("remplace l'affiche importée et n'est pas écrasée par un nouvel import", async () => {
+    const id = await nominationOf(4, "ActivSpaces");
+    const poster = await jpeg(1400, 1400);
+    await saveUploadedPoster(db, sa, id, { thumb: await jpeg(256, 256), poster }, meta);
+    const [row] = await db.select().from(nominationPosters).where(eq(nominationPosters.nominationId, id));
+    expect(row.sourceUrl).toBe(MANUAL_POSTER_SOURCE);
+    expect(Buffer.from(row.poster).equals(Buffer.from(poster))).toBe(true);
+
+    downloads = [];
+    const r = await importPostersFromSite(db, fetcher);
+    expect(r.keptManual).toBe(1);
+    const [after] = await db.select().from(nominationPosters).where(eq(nominationPosters.nominationId, id));
+    expect(after.sourceUrl).toBe(MANUAL_POSTER_SOURCE);
+    const actions = (await db.select({ a: schema.auditLogs.action }).from(schema.auditLogs)).map((l) => l.a);
+    expect(actions).toContain("poster.uploaded");
+  });
+
+  it("peut être retirée", async () => {
+    const id = await nominationOf(4, "ActivSpaces");
+    await removePoster(db, sa, id, meta);
+    expect(await getPoster(db, id, "thumb")).toBeNull();
+    await expect(removePoster(db, sa, id, meta)).rejects.toThrow(/pas d'affiche/);
   });
 });

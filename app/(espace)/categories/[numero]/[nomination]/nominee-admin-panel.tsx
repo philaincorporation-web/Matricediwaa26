@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef } from "react";
 import { restoreNominationAction, updateNomineeAction, withdrawNominationAction } from "./admin-actions";
+import { PosterUploader } from "./poster-uploader";
 
 const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZone: "Africa/Libreville" });
 
@@ -14,12 +15,14 @@ export function NomineeAdminPanel({
   otherCategories,
   withdrawn,
   limits,
+  posterThumb,
 }: {
   nominationId: string;
   nominee: Nominee;
   otherCategories: number;
   withdrawn: { at: string; reason: string | null } | null;
   limits: { displayName: number; headline: number; organization: number; bio: number };
+  posterThumb: string | null;
 }) {
   const editRef = useRef<HTMLDialogElement>(null);
   const withdrawRef = useRef<HTMLDialogElement>(null);
@@ -72,6 +75,7 @@ export function NomineeAdminPanel({
         </button>
       </div>
       {editState?.ok && <p className="mt-2 text-sm font-medium text-success">{editState.ok}</p>}
+      <PosterUploader nominationId={nominationId} currentThumb={posterThumb} />
 
       <dialog
         ref={editRef}

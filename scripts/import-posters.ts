@@ -19,7 +19,7 @@ async function main() {
   const db = drizzle(pool, { schema });
 
   const r = await importPostersFromSite(db, fetcher);
-  console.log(`✔ ${r.matched} affiche(s) rattachée(s) sur ${r.published} publiée(s) · ${r.updated} mise(s) à jour · ${r.unchanged} inchangée(s)`);
+  console.log(`✔ ${r.matched} affiche(s) rattachée(s) sur ${r.published} publiée(s) · ${r.updated} mise(s) à jour · ${r.unchanged} inchangée(s)${r.keptManual ? ` · ${r.keptManual} envoyée(s) à la main, conservée(s)` : ""}`);
   const section = (title: string, list: string[]) => {
     if (list.length === 0) return;
     console.log(`\n${title} (${list.length})`);

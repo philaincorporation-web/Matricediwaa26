@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { NomineeAdminError, restoreNomination, updateNominee, withdrawNomination } from "@/lib/nominee-admin-service";
+import { PosterError, removePoster, saveUploadedPoster } from "@/lib/poster-service";
 import { getRequestMeta } from "@/lib/request-meta";
 
 export type AdminFormState = { error?: string; ok?: string; at?: number } | undefined;
@@ -20,7 +21,7 @@ async function run(work: () => Promise<string>): Promise<AdminFormState> {
     refresh();
     return { ok, at: Date.now() };
   } catch (e) {
-    if (e instanceof NomineeAdminError) return { error: e.message, at: Date.now() };
+    if (e instanceof NomineeAdminError || e instanceof PosterError) return { error: e.message, at: Date.now() };
     throw e;
   }
 }
@@ -59,5 +60,33 @@ export async function restoreNominationAction(_prev: AdminFormState, formData: F
   return run(async () => {
     await restoreNomination(db, user, nominationId.data, await getRequestMeta());
     return "Nomination rétablie.";
+  });
+}
+
+const bytesOf = async (formData: FormData, name: string) => {
+  const file = formData.get(name);
+  return file instanceof Blob ? new Uint8Array(await file.arrayBuffer()) : null;
+};
+
+/** Affiche envoyée à la main (déjà réduite par le navigateur). */
+export async function uploadPosterAction(_prev: AdminFormState, formData: FormData): Promise<AdminFormState> {
+  const user = await requireUser();
+  const nominationId = z.uuid().safeParse(formData.get("nominationId"));
+  if (!nominationId.success) return { error: "Nomination invalide.", at: Date.now() };
+  const [thumb, poster] = await Promise.all([bytesOf(formData, "thumb"), bytesOf(formData, "poster")]);
+  if (!thumb || !poster) return { error: "Aucune image reçue.", at: Date.now() };
+  return run(async () => {
+    await saveUploadedPoster(db, user, nominationId.data, { thumb, poster }, await getRequestMeta());
+    return "Affiche enregistrée.";
+  });
+}
+
+export async function removePosterAction(_prev: AdminFormState, formData: FormData): Promise<AdminFormState> {
+  const user = await requireUser();
+  const nominationId = z.uuid().safeParse(formData.get("nominationId"));
+  if (!nominationId.success) return { error: "Nomination invalide.", at: Date.now() };
+  return run(async () => {
+    await removePoster(db, user, nominationId.data, await getRequestMeta());
+    return "Affiche retirée.";
   });
 }

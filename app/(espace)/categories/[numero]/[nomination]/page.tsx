@@ -187,6 +187,7 @@ async function Evaluation({ params }: { params: Params }) {
               otherCategories={ctx.otherCategories.length}
               withdrawn={ctx.withdrawn ? { at: ctx.withdrawn.at.toISOString(), reason: ctx.withdrawn.reason } : null}
               limits={NOMINEE_LIMITS}
+              posterThumb={posterUrls(ctx.nominationId, ctx.posterHash)?.thumb ?? null}
             />
           )}
         </aside>
