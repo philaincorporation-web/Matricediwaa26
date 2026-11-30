@@ -29,10 +29,9 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
 
       <section className="flex items-center justify-center p-6 sm:p-12">
         <div className="card w-full max-w-md p-8 sm:p-10">
-          <div className="mb-8 lg:hidden">
-            <div className="inline-block rounded-2xl bg-night p-3">
-              <Logo width={120} />
-            </div>
+          {/* Téléphone : le logo occupe toute la largeur de la carte. */}
+          <div className="-mx-2 mb-8 flex justify-center rounded-2xl bg-night px-6 py-7 sm:mx-0 lg:hidden">
+            <Logo width={300} preload className="w-full max-w-[18rem]" />
           </div>
           <p className="eyebrow">Espace jury</p>
           <h1 className="mt-2 text-2xl font-bold">{title}</h1>
