@@ -85,6 +85,10 @@ export const users = pgTable(
     passwordHash: text("password_hash"),
     avatarUrl: text("avatar_url"),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
+    /** Page Résultats : voir les tendances provisoires (réglé par un Super Admin, membre par membre). */
+    trendsEnabled: boolean("trends_enabled").notNull().default(true),
+    /** Page Résultats : télécharger les tendances en Excel. */
+    trendsExportEnabled: boolean("trends_export_enabled").notNull().default(true),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

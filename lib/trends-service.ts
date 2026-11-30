@@ -7,11 +7,12 @@
  *   il ne peut plus être influencé ;
  * - pour un juré, la moyenne d'une nomination n'apparaît qu'à partir de TREND_MIN_EVALUATIONS évaluations reçues,
  *   pour qu'aucune note individuelle ne puisse être déduite.
+ * - un Super Admin peut couper, membre par membre, l'accès aux tendances et à leur export Excel.
  * Même calcul que le dépouillement (moyenne des notes finales sur 100). Sans dépendance à Next.js.
  */
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { can, isVotingRole } from "./auth/permissions";
-import { campaigns, categories, evaluations, juryAssignments, juryRecusals, nominations } from "./db/schema";
+import { can, isVotingRole, VOTING_ROLES } from "./auth/permissions";
+import { auditLogs, campaigns, categories, evaluations, juryAssignments, juryRecusals, nominations, users } from "./db/schema";
 import type { AnyDb } from "./db/types";
 import type { Actor } from "./evaluation-service";
 import { activeNomination } from "./nomination-filters";
@@ -37,6 +38,8 @@ export type Trends = {
   campaignName: string;
   /** true : direction (tout voir) ; false : membre du jury (catégories terminées). */
   full: boolean;
+  /** Téléchargement Excel autorisé pour cette personne. */
+  canExport: boolean;
   categories: TrendCategory[];
   /** Catégories du juré pas encore débloquées : il lui reste des évaluations à soumettre. */
   locked: { number: number; name: string; remaining: number }[];
@@ -57,9 +60,21 @@ function rank(rows: TrendRow[]) {
   );
 }
 
+/** Réglages relus en base à chaque demande (jamais depuis la session) ; un Super Admin a toujours accès. */
+async function accessOf(db: AnyDb, actor: Actor) {
+  if (actor.role === "super_admin") return { trends: true, export: true };
+  const [row] = await db
+    .select({ trends: users.trendsEnabled, export: users.trendsExportEnabled })
+    .from(users)
+    .where(eq(users.id, actor.id));
+  return { trends: Boolean(row?.trends), export: Boolean(row?.trends && row?.export) };
+}
+
 export async function getTrends(db: AnyDb, actor: Actor, now = new Date()): Promise<Trends> {
   const full = can(actor.role, "trends.viewAll");
   if (!full && !isVotingRole(actor.role)) throw new TrendsError("Les tendances sont réservées au jury.");
+  const access = await accessOf(db, actor);
+  if (!access.trends) throw new TrendsError("Les tendances ne sont pas ouvertes pour votre compte.");
   const [campaign] = await db.select().from(campaigns).orderBy(desc(campaigns.year)).limit(1);
   if (!campaign) throw new TrendsError("Aucune campagne.");
 
@@ -99,6 +114,7 @@ export async function getTrends(db: AnyDb, actor: Actor, now = new Date()): Prom
   return {
     campaignName: campaign.name,
     full,
+    canExport: access.export,
     locked,
     generatedAt: now,
     categories: visible.map((c) => {
@@ -120,4 +136,57 @@ export async function getTrends(db: AnyDb, actor: Actor, now = new Date()): Prom
       };
     }),
   };
+}
+
+/* ───────────── Réglage des accès (Super Admin) ───────────── */
+
+export type TrendsAccess = { trends?: boolean; export?: boolean };
+
+function accessValues(input: TrendsAccess) {
+  const values: { trendsEnabled?: boolean; trendsExportEnabled?: boolean } = {};
+  if (typeof input.trends === "boolean") values.trendsEnabled = input.trends;
+  if (typeof input.export === "boolean") values.trendsExportEnabled = input.export;
+  if (Object.keys(values).length === 0) throw new TrendsError("Aucun réglage à appliquer.");
+  return values;
+}
+
+/** Ouvre ou ferme les tendances (et/ou l'export Excel) pour un membre du jury. */
+export async function setTrendsAccess(db: AnyDb, actor: Actor, userId: string, input: TrendsAccess, meta: { ip: string | null }) {
+  if (!can(actor.role, "trends.manageAccess")) throw new TrendsError("Seul un Super Admin règle l'accès aux tendances.");
+  const values = accessValues(input);
+  await db.transaction(async (tx) => {
+    const [target] = await tx.select({ role: users.role }).from(users).where(eq(users.id, userId));
+    if (!target) throw new TrendsError("Compte introuvable.");
+    if (!isVotingRole(target.role)) throw new TrendsError("Ce réglage concerne les membres du jury.");
+    await tx.update(users).set(values).where(eq(users.id, userId));
+    await tx.insert(auditLogs).values({
+      actorId: actor.id,
+      action: "trends.access_changed",
+      entityType: "user",
+      entityId: userId,
+      metadata: input,
+      ip: meta.ip,
+    });
+  });
+}
+
+/** Même réglage pour tous les membres du jury d'un coup. */
+export async function setTrendsAccessForAll(db: AnyDb, actor: Actor, input: TrendsAccess, meta: { ip: string | null }) {
+  if (!can(actor.role, "trends.manageAccess")) throw new TrendsError("Seul un Super Admin règle l'accès aux tendances.");
+  const values = accessValues(input);
+  return db.transaction(async (tx) => {
+    const changed = await tx
+      .update(users)
+      .set(values)
+      .where(inArray(users.role, [...VOTING_ROLES]))
+      .returning({ id: users.id });
+    await tx.insert(auditLogs).values({
+      actorId: actor.id,
+      action: "trends.access_changed",
+      entityType: "campaign",
+      metadata: { ...input, all: true, members: changed.length },
+      ip: meta.ip,
+    });
+    return changed.length;
+  });
 }

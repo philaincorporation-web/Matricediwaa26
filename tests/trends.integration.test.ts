@@ -12,7 +12,7 @@ import { saveEvaluation, setCampaignStatus, type Actor } from "@/lib/evaluation-
 import { importReferential } from "@/lib/referential";
 import ExcelJS from "exceljs";
 import { trendsWorkbook } from "@/lib/trends-excel";
-import { getTrends, TREND_MIN_EVALUATIONS, TrendsError } from "@/lib/trends-service";
+import { getTrends, setTrendsAccess, setTrendsAccessForAll, TREND_MIN_EVALUATIONS, TrendsError } from "@/lib/trends-service";
 
 const db = drizzle(new PGlite(), { schema });
 const { categories, juryAssignments, nominations, users } = schema;
@@ -102,5 +102,33 @@ describe("tendances", () => {
     // Un juré ne reçoit que ses catégories terminées : une seule ici.
     expect(new Set(rows.map((r) => r[1]).filter(Boolean))).toEqual(new Set([6]));
     expect(String(wb.getWorksheet("Synthèse")!.getCell("A2").value)).toMatch(/Juré C.*confidentiel/);
+  });
+
+  it("le Super Admin ouvre ou ferme les tendances et l'Excel, membre par membre ou pour tous", async () => {
+    const j = jurors[1];
+    expect((await getTrends(db, j)).canExport).toBe(true);
+
+    await expect(setTrendsAccess(db, president, j.id, { trends: false }, meta)).rejects.toThrow(/Super Admin/);
+    await expect(setTrendsAccess(db, sa, admin.id, { trends: false }, meta)).rejects.toThrow(/membres du jury/);
+
+    await setTrendsAccess(db, sa, j.id, { export: false }, meta);
+    const t = await getTrends(db, j);
+    expect(t.canExport).toBe(false);
+    expect(t.categories).toHaveLength(1);
+
+    await setTrendsAccess(db, sa, j.id, { trends: false }, meta);
+    await expect(getTrends(db, j)).rejects.toThrow(/pas ouvertes/);
+    // Les autres ne sont pas concernés.
+    expect((await getTrends(db, jurors[2])).canExport).toBe(true);
+
+    // Pour tous : présidentes comprises ; le Super Admin garde toujours l'accès.
+    expect(await setTrendsAccessForAll(db, sa, { trends: false }, meta)).toBeGreaterThanOrEqual(4);
+    await expect(getTrends(db, president)).rejects.toBeInstanceOf(TrendsError);
+    expect((await getTrends(db, sa)).canExport).toBe(true);
+    await setTrendsAccessForAll(db, sa, { trends: true }, meta);
+    await setTrendsAccessForAll(db, sa, { export: true }, meta);
+    expect((await getTrends(db, j)).canExport).toBe(true);
+    const logs = await db.select().from(schema.auditLogs).where(eq(schema.auditLogs.action, "trends.access_changed"));
+    expect(logs).toHaveLength(5);
   });
 });

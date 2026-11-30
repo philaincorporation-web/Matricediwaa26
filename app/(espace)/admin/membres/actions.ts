@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { userRole } from "@/lib/db/schema";
 import { getRequestMeta } from "@/lib/request-meta";
 import { assignAllCategories, AssignmentError } from "@/lib/tracking-service";
+import { setTrendsAccess, setTrendsAccessForAll, TrendsError } from "@/lib/trends-service";
 
 export type MemberFormState =
   | { error?: string; fieldErrors?: Record<string, string[] | undefined>; activationLink?: string; createdName?: string }
@@ -89,4 +90,44 @@ export async function memberAction(_prev: RowActionState, formData: FormData): P
   }
   refresh();
   return {};
+}
+
+export type TrendsAccessState = { error?: string; ok?: string } | undefined;
+
+const accessInput = (formData: FormData) => {
+  const field = formData.get("field");
+  const on = formData.get("value") === "on";
+  return field === "export" ? { export: on } : field === "trends" ? { trends: on } : null;
+};
+
+/** Ouvre ou ferme les tendances / l'export Excel d'un membre (Super Admin ; revérifié par le service). */
+export async function trendsAccessAction(_prev: TrendsAccessState, formData: FormData): Promise<TrendsAccessState> {
+  const actor = await requirePermission("trends.manageAccess");
+  const userId = idSchema.safeParse(formData.get("userId"));
+  const input = accessInput(formData);
+  if (!userId.success || !input) return { error: "Réglage invalide." };
+  try {
+    await setTrendsAccess(db, actor, userId.data, input, await getRequestMeta());
+  } catch (e) {
+    if (e instanceof TrendsError) return { error: e.message };
+    throw e;
+  }
+  refresh();
+  return {};
+}
+
+export async function trendsAccessAllAction(_prev: TrendsAccessState, formData: FormData): Promise<TrendsAccessState> {
+  const actor = await requirePermission("trends.manageAccess");
+  const input = accessInput(formData);
+  if (!input) return { error: "Réglage invalide." };
+  try {
+    const n = await setTrendsAccessForAll(db, actor, input, await getRequestMeta());
+    refresh();
+    const what = "trends" in input ? "Tendances" : "Excel";
+    const state = Object.values(input)[0] ? "ouvert" : "fermé";
+    return { ok: `${what} : ${state} pour ${n} membre${n > 1 ? "s" : ""} du jury.` };
+  } catch (e) {
+    if (e instanceof TrendsError) return { error: e.message };
+    throw e;
+  }
 }

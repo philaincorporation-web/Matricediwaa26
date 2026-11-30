@@ -320,6 +320,8 @@ export async function listMembers() {
       status: users.status,
       lastLoginAt: users.lastLoginAt,
       createdAt: users.createdAt,
+      trendsEnabled: users.trendsEnabled,
+      trendsExportEnabled: users.trendsExportEnabled,
       assignedCategories: sql<number>`(select count(*) from ${juryAssignments} ja where ja.user_id = ${users.id})`.mapWith(Number),
     })
     .from(users)

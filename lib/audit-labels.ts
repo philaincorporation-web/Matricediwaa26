@@ -42,6 +42,7 @@ export const AUDIT_ACTIONS: Record<string, { label: string; group: AuditGroup; s
   "posters.imported": { label: "Affiches officielles importées", group: "campagne" },
   "chat.cleared": { label: "Chat vidé", group: "campagne" },
   "trends.exported": { label: "Tendances exportées (Excel)", group: "campagne", sensitive: true },
+  "trends.access_changed": { label: "Accès aux tendances modifié", group: "comptes" },
   "nominee.updated": { label: "Nominée modifiée", group: "campagne" },
   "nomination.withdrawn": { label: "Nomination retirée", group: "campagne", sensitive: true },
   "nomination.restored": { label: "Nomination rétablie", group: "campagne" },
@@ -146,6 +147,13 @@ export function describeDetails(action: string, metadata: unknown): string | nul
       return `${m.nominee ?? "?"} · catégorie ${String(m.category ?? "?").padStart(2, "0")}${m.reusedNominee ? " (fiche existante)" : ""}`;
     case "nomination.restored":
       return `${m.nominee ?? "?"} · catégorie ${String(m.category ?? "?").padStart(2, "0")}`;
+    case "trends.access_changed": {
+      const parts = [
+        typeof m.trends === "boolean" && `tendances ${m.trends ? "ouvertes" : "fermées"}`,
+        typeof m.export === "boolean" && `Excel ${m.export ? "autorisé" : "bloqué"}`,
+      ].filter(Boolean);
+      return `${parts.join(" · ")}${m.all ? ` · tous les membres du jury (${m.members ?? "?"})` : ""}`;
+    }
     case "trends.exported":
       return `${m.categories ?? 0} catégorie(s)${m.full ? " · toutes les catégories" : ""}`;
     case "chat.cleared":

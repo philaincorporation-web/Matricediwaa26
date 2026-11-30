@@ -10,6 +10,7 @@ export async function GET() {
   if (user instanceof Response) return user;
   try {
     const trends = await getTrends(db, user);
+    if (!trends.canExport) return apiError(403, "Le téléchargement Excel n'est pas ouvert pour votre compte.");
     const file = await trendsWorkbook(trends, user.name);
     await audit({
       actorId: user.id,

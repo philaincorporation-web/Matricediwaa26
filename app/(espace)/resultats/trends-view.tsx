@@ -17,7 +17,7 @@ export function TrendsView({ trends }: { trends: Trends }) {
               : `Les catégories où vous avez terminé vos évaluations. Une moyenne s'affiche à partir de ${TREND_MIN_EVALUATIONS} évaluations reçues. Ce ne sont pas les résultats officiels.`}
           </p>
         </div>
-        {trends.categories.length > 0 && (
+        {trends.canExport && trends.categories.length > 0 && (
           // Lien direct : le fichier est produit à la demande, avec les mêmes règles de visibilité.
           <a href="/api/results/tendances" className="btn btn-gold" download>
             Télécharger l&apos;Excel

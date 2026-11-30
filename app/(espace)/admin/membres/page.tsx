@@ -7,6 +7,7 @@ import { can, isVotingRole, ROLE_LABELS } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/session";
 import { countCategories, listMembers } from "@/lib/queries";
 import { CreateMemberForm, MemberActions } from "./member-forms";
+import { TrendsAccessForAll, TrendsAccessToggles } from "./trends-access";
 
 export const metadata: Metadata = { title: "Membres et comptes" };
 
@@ -51,6 +52,11 @@ async function Members() {
           <h2 className="text-sm font-semibold">Comptes</h2>
           <span className="pill bg-ground text-muted">{members.length}</span>
         </div>
+        {can(actor.role, "trends.manageAccess") && (
+          <div className="px-6 pb-2">
+            <TrendsAccessForAll />
+          </div>
+        )}
         <ul className="divide-y divide-line">
           {members.map((m) => {
             const status = STATUS_LABELS[m.status];
@@ -65,8 +71,13 @@ async function Members() {
                   <p className="text-xs text-muted">{m.email}</p>
                   <p className="mt-1 text-xs text-muted">
                     {isVotingRole(m.role) && `${m.assignedCategories} catégorie${m.assignedCategories > 1 ? "s" : ""} · `}
-                    {m.lastLoginAt ? `Dernière connexion ${dateFormat.format(m.lastLoginAt)}` : "Jamais connecté(e)"}
+                    {m.lastLoginAt ? `Dernière connexion ${dateFormat.format(m.lastLoginAt)}` : "Aucune connexion pour l’instant"}
                   </p>
+                  {can(actor.role, "trends.manageAccess") && isVotingRole(m.role) && (
+                    <div className="mt-2">
+                      <TrendsAccessToggles userId={m.id} trends={m.trendsEnabled} exportEnabled={m.trendsExportEnabled} />
+                    </div>
+                  )}
                 </div>
                 <span className="pill bg-ground text-ink">{ROLE_LABELS[m.role]}</span>
                 <span className={`pill ${status.className}`}>{status.label}</span>

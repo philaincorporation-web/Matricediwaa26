@@ -71,6 +71,13 @@
       "when": 1796016947938,
       "tag": "0009_manual_documents",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796050909554,
+      "tag": "0010_trends_access",
+      "breakpoints": true
     }
   ]
 }
