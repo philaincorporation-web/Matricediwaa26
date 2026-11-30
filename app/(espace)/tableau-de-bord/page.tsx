@@ -31,8 +31,8 @@ async function Dashboard() {
     return (
       <>
         <PageHeader eyebrow="DIWAA 2026" title={`Bonjour ${firstName}`} />
-        <EmptyState title="Aucune campagne de notation n'est encore configurée.">
-          Le référentiel des catégories et des nominations doit être importé par un Super Admin.
+        <EmptyState title="La campagne de notation n'est pas encore prête.">
+          Un Super Admin doit d&apos;abord importer les catégories et les nominations.
         </EmptyState>
       </>
     );
@@ -45,8 +45,8 @@ async function Dashboard() {
         title={`Bonjour ${firstName}`}
         description={
           isJuror
-            ? "Voici l'état de vos évaluations. Les notes des autres membres du jury restent confidentielles."
-            : "Avancement global de la campagne. Aucune note individuelle n'est affichée ici."
+            ? "Voici où vous en êtes dans vos évaluations."
+            : "Où en est le jury, catégorie par catégorie."
         }
         actions={<CampaignStatus status={campaign.status} />}
       />
@@ -54,8 +54,8 @@ async function Dashboard() {
       {isVotingRole(user.role) && <VotingStatus status={campaign.status} />}
 
       {isJuror && stats.categoryCount === 0 ? (
-        <EmptyState title="Aucune catégorie ne vous est encore affectée.">
-          L&apos;organisation vous affectera les catégories à évaluer. Vous serez notifié(e) à ce moment-là.
+        <EmptyState title="Aucune catégorie ne vous a encore été confiée.">
+          L&apos;organisation vous confiera bientôt vos catégories. Vous recevrez une notification à ce moment-là.
         </EmptyState>
       ) : (
         <>
@@ -205,13 +205,13 @@ function DashboardSkeleton() {
 /** Dit clairement au juré s'il peut noter maintenant, et sinon pourquoi. */
 function VotingStatus({ status }: { status: string }) {
   let tone = "bg-success/10 text-success";
-  let message: React.ReactNode = "La notation est ouverte : vous pouvez évaluer les nominations de vos catégories.";
+  let message: React.ReactNode = "La notation est ouverte. Vous pouvez noter les nominations de vos catégories.";
   if (status === "preparation") {
     tone = "bg-champagne text-ink";
-    message = "La notation n'est pas encore ouverte. Vous pouvez déjà consulter les catégories et les dossiers.";
+    message = "La notation n'est pas encore ouverte. En attendant, vous pouvez parcourir les catégories et lire les dossiers.";
   } else if (status !== "open") {
     tone = "bg-champagne text-ink";
-    message = "La notation est clôturée : les évaluations ne peuvent plus être saisies ni modifiées.";
+    message = "La notation est close. Les évaluations ne peuvent plus être modifiées.";
   }
   return (
     <p role="status" className={`mb-6 flex items-start gap-3 rounded-2xl px-5 py-3 text-sm font-medium ${tone}`}>

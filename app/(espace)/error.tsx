@@ -10,9 +10,9 @@ export default function EspaceError({ error, reset }: { error: Error & { digest?
   return (
     <div className="card mx-auto mt-10 max-w-md p-10 text-center">
       <p className="eyebrow">Incident</p>
-      <h1 className="mt-2 text-xl font-bold">Une erreur est survenue</h1>
+      <h1 className="mt-2 text-xl font-bold">Quelque chose s&apos;est mal passé</h1>
       <p className="mt-2 text-sm text-muted">
-        Vos données enregistrées ne sont pas affectées. Réessayez ; si le problème persiste, signalez-le à
+        Rien de ce que vous avez enregistré n&apos;est perdu. Réessayez, et si ça continue, prévenez
         l&apos;organisation{error.digest ? ` (référence ${error.digest})` : ""}.
       </p>
       <button type="button" onClick={reset} className="btn btn-primary mt-6">

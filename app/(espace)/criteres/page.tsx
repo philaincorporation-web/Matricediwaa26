@@ -80,7 +80,7 @@ export default function CriteriaPage() {
                   ))}
                 </ul>
                 <p className="mt-3 text-muted">
-                  Sur l&apos;écran de notation, le critère spécifique de la catégorie évaluée est rappelé au-dessus des notes.
+                  Vous le retrouverez sur l&apos;écran de notation, juste au-dessus des notes.
                 </p>
               </div>
             </div>
@@ -120,8 +120,7 @@ export default function CriteriaPage() {
       <section className="card mt-6 p-6">
         <h2 className="text-sm font-semibold">Simulateur</h2>
         <p className="mt-1 text-sm text-muted">
-          Pour vous familiariser avec la matrice. Rien n&apos;est enregistré ; le résultat officiel est toujours recalculé par le serveur à
-          la soumission.
+          Essayez quelques notes pour voir comment le total se calcule. Rien n&apos;est enregistré.
         </p>
         <Simulator />
       </section>

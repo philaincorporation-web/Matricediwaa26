@@ -141,7 +141,7 @@ export function PushSettings({ vapidPublicKey }: { vapidPublicKey: string | null
     };
   }, []);
 
-  if (!vapidPublicKey) return <Status tone="muted">Les notifications push ne sont pas encore configurées sur ce serveur.</Status>;
+  if (!vapidPublicKey) return <Status tone="muted">Les notifications ne sont pas encore disponibles.</Status>;
 
   const enable = async () => {
     setBusy(true);
@@ -164,9 +164,9 @@ export function PushSettings({ vapidPublicKey }: { vapidPublicKey: string | null
       }
       setState("on");
       await testPushAction();
-      setMessage({ tone: "success", text: "C'est activé : une notification d'essai arrive sur cet appareil." });
+      setMessage({ tone: "success", text: "C'est fait. Une notification d'essai arrive sur cet appareil." });
     } catch {
-      setMessage({ tone: "danger", text: "Activation impossible sur cet appareil. Réessayez, ou vérifiez les réglages de notifications." });
+      setMessage({ tone: "danger", text: "Ça n'a pas marché sur cet appareil. Réessayez, ou vérifiez les réglages de notifications du téléphone." });
     } finally {
       setBusy(false);
     }
@@ -192,9 +192,9 @@ export function PushSettings({ vapidPublicKey }: { vapidPublicKey: string | null
   return (
     <div className="space-y-3">
       {state === "loading" && <div aria-hidden className="h-10 w-64 animate-pulse rounded-full bg-sand" />}
-      {state === "unsupported" && <Status tone="muted">Ce navigateur ne permet pas les notifications push.</Status>}
+      {state === "unsupported" && <Status tone="muted">Ce navigateur ne gère pas les notifications.</Status>}
       {state === "needs-install" && (
-        <Status tone="muted">Sur iPhone et iPad, installez d&apos;abord l&apos;application (ci-dessus), puis activez les notifications depuis l&apos;application installée.</Status>
+        <Status tone="muted">Sur iPhone, installez d&apos;abord l&apos;application (voir plus haut), puis ouvrez-la pour activer les notifications.</Status>
       )}
       {state === "denied" && (
         <Status tone="danger">

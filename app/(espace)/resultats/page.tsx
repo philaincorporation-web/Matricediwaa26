@@ -27,8 +27,7 @@ async function Results() {
       <>
         <PageHeader eyebrow="DIWAA 2026" title="Résultats du jury" />
         <EmptyState title="Les résultats ne sont pas encore publiés.">
-          Ils apparaîtront ici après le dépouillement et leur validation par l&apos;organisation. Aucun classement provisoire n&apos;est
-          communiqué.
+          Ils s&apos;afficheront ici une fois validés par l&apos;organisation.
         </EmptyState>
       </>
     );
@@ -41,8 +40,7 @@ async function Results() {
         title="Résultats du jury"
         description={
           <>
-            Publiés le {data.campaign.publishedAt ? dateFormat.format(data.campaign.publishedAt) : "—"}. {data.method} Les notes
-            individuelles restent confidentielles.
+            Publiés le {data.campaign.publishedAt ? dateFormat.format(data.campaign.publishedAt) : "—"}. {data.method}
           </>
         }
       />

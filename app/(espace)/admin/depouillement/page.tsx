@@ -42,7 +42,7 @@ async function Counting() {
     <PageHeader
       eyebrow="Organisation"
       title="Dépouillement"
-      description="Consolidation des évaluations du jury, validation et publication des résultats. Ces résultats ne concernent que la notation du jury."
+      description="Calculez les résultats du jury, validez-les, puis publiez-les. Le vote du public n'entre pas en compte ici."
     />
   );
 
@@ -80,7 +80,7 @@ async function Counting() {
             <>
               <p className="font-semibold">La notation est clôturée.</p>
               <p className="mt-1 text-sm text-muted">
-                Autoriser le dépouillement donne accès aux résultats consolidés et aux notes individuelles (Super Admin uniquement).
+                Une fois le dépouillement autorisé, les Super Admins voient les résultats et les notes de chaque juré.
               </p>
               <div className="mt-5">
                 <CountingButton
@@ -91,9 +91,8 @@ async function Counting() {
                   campaignId={campaign.id}
                   variant="gold"
                   points={[
-                    "Les résultats consolidés et les notes individuelles deviennent consultables par les Super Admins.",
-                    "La notation ne pourra plus être rouverte : aucune évaluation ne pourra être modifiée.",
-                    "L'opération est journalisée.",
+                    "Les Super Admins pourront voir les résultats et les notes de chaque juré.",
+                    "La notation ne pourra plus être rouverte, ni aucune évaluation modifiée.",
                   ]}
                 />
               </div>
@@ -106,7 +105,7 @@ async function Counting() {
                 <Link href="/admin/campagne" className="font-semibold underline">
                   Paramètres de campagne
                 </Link>
-                . Aucune note n&apos;est consultable avant cette étape.
+                .
               </p>
             </>
           )}
@@ -132,7 +131,7 @@ async function Counting() {
             <p className="text-xs font-semibold uppercase tracking-wider text-muted">Méthode de consolidation</p>
             <p className="mt-1">{data.method}</p>
             <p className="mt-1 text-xs text-muted">
-              Recommandation du cahier des charges (§ 8.2), acceptée par l&apos;organisation au moment de la validation.
+              Méthode prévue par le cahier des charges, confirmée par l&apos;organisation lors de la validation.
             </p>
           </div>
           <div>
@@ -184,7 +183,7 @@ async function Counting() {
                   tiedCategories.length > 0
                     ? `Égalités non départagées dans ${tiedCategories.length} catégorie(s) : ${tiedCategories.map((c) => String(c.number).padStart(2, "0")).join(", ")}.`
                     : "Aucune égalité.",
-                  "Les résultats sont figés avec une empreinte de contrôle ; le quorum ne pourra plus changer.",
+                  "Les résultats seront figés et le quorum ne pourra plus changer.",
                 ]}
               />
             )}
@@ -197,9 +196,9 @@ async function Counting() {
                   confirmWord={CONFIRM_WORDS.publish}
                   variant="gold"
                   points={[
-                    "Les classements et moyennes deviennent visibles par tous les membres connectés (jamais les notes individuelles).",
-                    "Tous les membres sont notifiés.",
-                    "La publication est définitive.",
+                    "Tous les membres verront les classements et les moyennes, jamais les notes de chacun.",
+                    "Chacun recevra une notification.",
+                    "Il ne sera plus possible de revenir en arrière.",
                   ]}
                 />
                 <CountingButton

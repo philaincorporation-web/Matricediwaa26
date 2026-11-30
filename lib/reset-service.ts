@@ -111,7 +111,7 @@ export async function resetAllVotes(
         everyone.map((u) => ({
           userId: u.id,
           type: "votes.reset",
-          title: "Les votes ont été réinitialisés par l'organisation.",
+          title: "L'organisation a remis les votes à zéro.",
           body: `Motif : ${reason}`,
           href: "/tableau-de-bord",
         })),

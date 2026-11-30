@@ -38,7 +38,7 @@ async function Members() {
       <PageHeader
         eyebrow="Organisation"
         title="Membres et comptes"
-        description="Créez les comptes du jury et de l'organisation. Chaque personne reçoit un lien d'activation personnel, valable 72 heures, pour choisir son mot de passe."
+        description="Créez les comptes du jury et de l'organisation. Chacun reçoit un lien personnel, valable 72 heures, pour choisir son mot de passe."
       />
     <div className="grid gap-6 xl:grid-cols-[22rem_1fr]">
       <section className="card h-fit p-6">

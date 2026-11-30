@@ -35,7 +35,7 @@ export async function testPushAction(): Promise<PushActionResult> {
     userId: user.id,
     type: "push.test",
     title: "Notifications activées",
-    body: "Vous recevrez ici les annonces du jury DIWAA 2026.",
+    body: "Les nouvelles du jury DIWAA 2026 arriveront désormais ici.",
     href: "/notifications",
   });
   schedulePushDispatch();

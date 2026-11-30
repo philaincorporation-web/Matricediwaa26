@@ -274,7 +274,7 @@ export async function setCategoryAssignments(
         toAdd.map((userId) => ({
           userId,
           type: "jury.assigned",
-          title: "Une nouvelle catégorie vous a été affectée.",
+          title: "Une nouvelle catégorie vous a été confiée.",
           href: `/categories`,
         })),
       );

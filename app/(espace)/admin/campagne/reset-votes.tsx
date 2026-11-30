@@ -25,9 +25,8 @@ export function ResetVotes({
       <p className="eyebrow !text-danger">Zone sensible · Super Admin</p>
       <h2 className="mt-1 font-bold">Réinitialiser tous les votes</h2>
       <p className="mt-1 max-w-3xl text-sm text-muted">
-        Pour une phase de test : efface toutes les évaluations (notes, brouillons, corrections) et les résultats. Les comptes,
-        affectations, récusations, dossiers et critères sont conservés. L&apos;opération et son motif restent inscrits au journal
-        d&apos;activité.
+        Utile après une phase de test : toutes les évaluations (notes, brouillons, corrections) et les résultats sont effacés.
+        Les comptes, les affectations, les récusations, les dossiers et les critères restent en place.
       </p>
       <div className="mt-4 flex flex-wrap items-center gap-4">
         <p className="text-sm">

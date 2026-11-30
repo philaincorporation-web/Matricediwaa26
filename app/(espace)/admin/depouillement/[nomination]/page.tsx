@@ -57,7 +57,7 @@ async function Detail({ params }: { params: PageProps<"/admin/depouillement/[nom
       <PageHeader
         eyebrow={`Catégorie ${String(d.category.number).padStart(2, "0")} · ${d.category.name}`}
         title={d.nominee}
-        description="Notes individuelles des jurés ayant soumis. Cette consultation est journalisée."
+        description="Les notes de chaque juré qui a voté. Votre consultation est inscrite au journal."
       />
 
       {n === 0 ? (

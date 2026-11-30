@@ -89,25 +89,24 @@ export function EvaluationForm({
 
       {readOnlyForStaff && (
         <Notice tone="info">
-          La saisie des notes est réservée aux membres du jury. Les évaluations individuelles ne sont pas consultables
-          depuis cette fiche.
+          Seuls les membres du jury notent. Les notes ne sont pas visibles depuis cette page.
         </Notice>
       )}
       {!readOnlyForStaff && blockedReason && !locked && <Notice tone="info">{blockedReason}</Notice>}
       {locked && submittedAt && (
         <Notice tone="success">
-          Évaluation soumise le {dateFormat.format(new Date(submittedAt))}. Elle est verrouillée : une correction ne peut
-          passer que par une réouverture motivée de l&apos;organisation.
+          Vous avez soumis cette évaluation le {dateFormat.format(new Date(submittedAt))}. Pour la corriger, demandez à
+          l&apos;organisation de la rouvrir.
         </Notice>
       )}
       {status === "reopened" && (
         <Notice tone="info">
-          L&apos;organisation a rouvert cette évaluation pour correction. Modifiez vos notes puis soumettez-la à nouveau.
+          L&apos;organisation a rouvert cette évaluation. Corrigez vos notes, puis soumettez-la de nouveau.
         </Notice>
       )}
       {editable && consultation.available && !consultation.consulted && (
         <Notice tone="info">
-          Recommandation : consultez le dossier de candidature ci-dessus (fiche technique
+          Pensez à lire le dossier ci-dessus (fiche technique
           {consultation.total > 0 ? ` et ${consultation.total} pièce${consultation.total > 1 ? "s" : ""} justificative${consultation.total > 1 ? "s" : ""}` : ""}) avant de noter.
         </Notice>
       )}
@@ -269,12 +268,12 @@ export function EvaluationForm({
           {consultation.available && (
             <p className={`mt-3 rounded-xl px-4 py-2 text-xs font-medium ${consultation.consulted ? "bg-success/10 text-success" : "bg-champagne text-ink"}`}>
               {consultation.consulted
-                ? `Dossier consulté${consultation.total > 0 ? ` · ${consultation.opened}/${consultation.total} pièce(s) ouverte(s)` : ""}.`
-                : "Vous n'avez ouvert ni la fiche technique ni les pièces justificatives. Vous pouvez soumettre, mais leur consultation est recommandée."}
+                ? `Dossier consulté${consultation.total > 0 ? `, ${consultation.opened} pièce${consultation.opened > 1 ? "s" : ""} ouverte${consultation.opened > 1 ? "s" : ""} sur ${consultation.total}` : ""}.`
+                : "Vous n'avez pas encore ouvert le dossier. Vous pouvez soumettre quand même, mais mieux vaut le lire avant."}
             </p>
           )}
           <p className="mt-3 text-xs text-muted">
-            Après soumission, l&apos;évaluation est verrouillée. Le total officiel est recalculé par le serveur.
+            Une fois soumise, l&apos;évaluation ne peut plus être modifiée sans l&apos;accord de l&apos;organisation.
           </p>
           <div className="mt-6 flex justify-end gap-2">
             <button type="button" onClick={() => dialogRef.current?.close()} className="btn btn-ghost">

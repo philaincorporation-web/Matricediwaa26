@@ -14,7 +14,7 @@ export default function CategoriesPage() {
       <PageHeader
         eyebrow="DIWAA 2026"
         title="Catégories"
-        description="Ouvrez une catégorie pour consulter les nominations et les évaluer."
+        description="Choisissez une catégorie pour voir ses nominations et les noter."
       />
       <Suspense
         fallback={
@@ -40,7 +40,7 @@ async function CategoryGrid() {
     return (
       <EmptyState title={isJuror ? "Aucune catégorie ne vous est affectée." : "Aucune catégorie importée."}>
         {isJuror
-          ? "L'organisation vous affectera les catégories à évaluer."
+          ? "L'organisation vous confiera bientôt vos catégories."
           : "Lancez l'import du référentiel officiel (npm run db:seed)."}
       </EmptyState>
     );

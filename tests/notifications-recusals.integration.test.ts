@@ -62,7 +62,7 @@ describe("récusations", () => {
     expect(ctx?.access).toEqual({ canEvaluate: false, reason: "recused" });
     await expect(
       saveEvaluation(db, juryA, { nominationId: ids[0], scores: FULL, comment: null, mode: "submit" }, meta),
-    ).rejects.toThrow(/récusé/);
+    ).rejects.toThrow(/conflit d'intérêts/);
   });
 
   it("les Super Admins sont notifiés, avec le motif", async () => {

@@ -4,7 +4,7 @@ import { AccessDenied } from "@/components/access-denied";
 import { PageHeader, SkeletonBlock } from "@/components/page-header";
 import { can } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/session";
-import { GENERAL_ROOM_NAME, MESSAGE_MAX } from "@/lib/chat-service";
+import { MESSAGE_MAX } from "@/lib/chat-service";
 import { ChatRoom } from "./chat-room";
 
 export const metadata: Metadata = { title: "Chat du jury" };
@@ -25,7 +25,7 @@ async function Chat() {
       <PageHeader
         eyebrow="Collaboration"
         title="Chat du jury"
-        description={`${GENERAL_ROOM_NAME} · espace commun au jury et à l'organisation. Questions, anomalies, recommandations : jamais de notes.`}
+        description="Pour échanger entre membres du jury et avec l'organisation. Une seule règle : on n'y parle pas des notes."
       />
       <ChatRoom messageMax={MESSAGE_MAX} />
     </>

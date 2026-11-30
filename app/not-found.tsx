@@ -13,7 +13,7 @@ export default function NotFound() {
         <p className="eyebrow">Erreur 404</p>
         <h1 className="mt-2 text-xl font-bold">Page introuvable</h1>
         <p className="mt-2 text-sm text-muted">
-          Cette page n&apos;existe pas, ou elle ne fait pas partie de votre périmètre.
+          Cette page n&apos;existe pas, ou vous n&apos;y avez pas accès.
         </p>
         <Link href={HOME_PATH} className="btn btn-primary mt-6">
           Retour à la vue d&apos;ensemble

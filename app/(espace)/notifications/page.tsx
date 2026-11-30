@@ -40,7 +40,7 @@ async function Notifications() {
       />
       {items.length === 0 ? (
         <EmptyState title="Aucune notification pour le moment.">
-          Vous serez prévenu(e) ici des soumissions, des affectations et de l&apos;avancement des catégories.
+          Vous retrouverez ici les votes, les catégories qui vous sont confiées et l&apos;avancement du jury.
         </EmptyState>
       ) : (
         <section className="card max-w-3xl overflow-hidden">

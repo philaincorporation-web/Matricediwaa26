@@ -166,7 +166,7 @@ export async function liftRecusal(db: AnyDb, actor: Actor, input: { nominationId
     await tx.insert(notifications).values({
       userId: input.jurorId,
       type: "jury.recusal_lifted",
-      title: "Une récusation a été levée : la nomination est de nouveau à évaluer.",
+      title: "Vous pouvez de nouveau noter cette nomination.",
       body: `${pair.nomineeName} (catégorie ${String(pair.categoryNumber).padStart(2, "0")})`,
       href: `/categories/${pair.categoryNumber}/${input.nominationId}`,
     });

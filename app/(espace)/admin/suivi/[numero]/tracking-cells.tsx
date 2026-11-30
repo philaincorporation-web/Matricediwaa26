@@ -45,17 +45,17 @@ const MODE_TEXT: Record<Mode, { eyebrow: string; title: string; hint: string }> 
   reopen: {
     eyebrow: "Correction après soumission",
     title: "Rouvrir l'évaluation ?",
-    hint: "L'ancienne version est conservée et la réouverture est journalisée. Les notes ne sont pas affichées.",
+    hint: "Le juré pourra corriger ses notes. L'ancienne version est conservée.",
   },
   declare: {
     eyebrow: "Conflit d'intérêts",
     title: "Enregistrer une récusation ?",
-    hint: "Le juré ne pourra plus évaluer cette nomination ; un éventuel brouillon sera supprimé. Le juré est notifié.",
+    hint: "Le juré ne notera pas cette nomination, et son brouillon éventuel sera supprimé. Il en sera informé.",
   },
   lift: {
     eyebrow: "Conflit d'intérêts",
     title: "Lever la récusation ?",
-    hint: "La nomination redevient à évaluer pour ce juré, qui en est notifié.",
+    hint: "Le juré pourra de nouveau noter cette nomination. Il en sera informé.",
   },
 };
 

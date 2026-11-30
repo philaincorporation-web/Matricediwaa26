@@ -25,7 +25,7 @@ async function Activation({ params }: { params: PageProps<"/activation/[token]">
     return (
       <div className="space-y-4 text-sm">
         <p className="rounded-xl bg-danger/10 px-4 py-3 font-medium text-danger">
-          Ce lien d&apos;activation est invalide, déjà utilisé ou expiré.
+          Ce lien ne fonctionne plus : il a déjà servi ou il a expiré. Demandez-en un nouveau à l&apos;organisation.
         </p>
         <p className="text-muted">Demandez un nouveau lien à l&apos;organisation.</p>
         <Link href="/connexion" className="btn btn-ghost">

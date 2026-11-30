@@ -61,13 +61,13 @@ export function CreateMemberForm({ canGrantSuperAdmin }: { canGrantSuperAdmin: b
       )}
       {(role === "jury_president" || role === "jury_honorary_president") && (
         <p className="rounded-xl bg-champagne px-3 py-2 text-xs">
-          Membre du jury qui vote, avec les droits d&apos;organisation du Super Admin (comptes, campagne, suivi, dépouillement,
-          journal), sauf la réinitialisation des votes et la gestion des comptes Super Admin.
+          Vote comme les autres jurés et peut tout gérer comme un Super Admin (comptes, campagne, suivi, dépouillement,
+          journal), sauf remettre les votes à zéro et gérer les comptes Super Admin.
         </p>
       )}
       {role === "super_admin" && (
         <p className="rounded-xl bg-champagne px-3 py-2 text-xs">
-          Un Super Admin dispose de tous les droits de gestion, y compris la nomination d&apos;autres Super Admins.
+          Un Super Admin peut tout gérer, y compris nommer d&apos;autres Super Admins.
         </p>
       )}
       <button type="submit" disabled={pending} className="btn btn-primary w-full">
@@ -85,7 +85,7 @@ function ActivationLink({ name, link }: { name?: string; link: string }) {
         {name ? `Compte créé pour ${name}.` : "Nouveau lien généré."}
       </p>
       <p className="text-xs text-ink">
-        Transmettez ce lien personnel par un canal sûr. Il est valable 72 h et ne sera plus affiché.
+        Envoyez ce lien à la personne par un moyen sûr. Il est valable 72 heures et ne s&apos;affichera plus.
       </p>
       <div className="flex gap-2">
         <input readOnly value={link} className="field !bg-card !py-2 font-mono text-xs" onFocus={(e) => e.target.select()} />

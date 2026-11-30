@@ -44,7 +44,7 @@ async function Campaign() {
       <PageHeader
         eyebrow="Organisation"
         title="Paramètres de campagne"
-        description="Ouverture de la notation et critères spécifiques des catégories. Chaque modification est journalisée."
+        description="Ouvrez ou fermez la notation, et précisez si besoin le critère spécifique de chaque catégorie."
       />
 
       <section className="card mb-6 p-6">
@@ -58,8 +58,8 @@ async function Campaign() {
             Étape suivante :{" "}
             <Link href="/admin/depouillement" className="font-semibold underline">
               autoriser le dépouillement
-            </Link>{" "}
-            (confirmation renforcée).
+            </Link>
+            .
           </p>
         )}
       </section>
@@ -72,9 +72,9 @@ async function Campaign() {
           </span>
         </div>
         <p className="mt-1 max-w-3xl text-sm text-muted">
-          Selon la note explicative (§ III), chaque catégorie est évaluée sur un critère correspondant à son cœur
-          d&apos;activité. Sans intitulé précisé, la définition générale de la note s&apos;applique et la catégorie reste notable.
-          Un intitulé saisi ici est figé dès la première évaluation soumise dans la catégorie.
+          Chaque catégorie est notée sur un critère propre à son activité. Tant qu&apos;aucun intitulé n&apos;est saisi, la
+          définition générale de la note explicative s&apos;applique, et l&apos;on peut noter normalement. Un intitulé ne peut plus
+          changer après la première évaluation soumise dans la catégorie.
         </p>
         <ul className="mt-4 divide-y divide-line">
           {cats.map((c) => (

@@ -105,7 +105,7 @@ export function ChatRoom({ messageMax }: { messageMax: number }) {
     if (
       looksLikeScore(body) &&
       !window.confirm(
-        "Ce message semble contenir une note. Les notes individuelles sont confidentielles et ne doivent pas être partagées dans le chat.\n\nEnvoyer quand même ?",
+        "On dirait que ce message contient une note. Les notes restent confidentielles, même entre membres du jury.\n\nL'envoyer quand même ?",
       )
     ) {
       return;
@@ -139,7 +139,7 @@ export function ChatRoom({ messageMax }: { messageMax: number }) {
       <section className="card flex h-[calc(100dvh-16rem)] min-h-[28rem] flex-col overflow-hidden">
         {status === "offline" && (
           <p role="status" className="bg-danger/10 px-5 py-2 text-xs font-medium text-danger">
-            Connexion perdue. Les messages seront actualisés au retour du réseau.
+            Connexion perdue. Les messages reviendront dès que le réseau sera rétabli.
           </p>
         )}
         {status === "expired" && (
@@ -232,7 +232,7 @@ export function ChatRoom({ messageMax }: { messageMax: number }) {
                   void send();
                 }
               }}
-              placeholder="Écrire au jury…  (Entrée pour envoyer, Maj+Entrée pour aller à la ligne)"
+              placeholder="Écrire un message… (Entrée pour envoyer)"
               disabled={status === "expired"}
               className="field max-h-40 min-h-12 flex-1 resize-none"
             />
@@ -241,7 +241,7 @@ export function ChatRoom({ messageMax }: { messageMax: number }) {
             </button>
           </div>
           <p className="mt-2 text-[0.6875rem] text-muted">
-            Rappel : les notes individuelles sont confidentielles et ne se partagent pas ici.
+            Les notes ne se partagent pas ici.
           </p>
         </form>
       </section>

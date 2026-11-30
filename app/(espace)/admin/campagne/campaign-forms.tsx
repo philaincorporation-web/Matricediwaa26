@@ -67,8 +67,9 @@ export function CampaignStatusForm({
       })}
       {missingSpecific > 0 && (
         <p className="w-full rounded-xl bg-ground px-4 py-2.5 text-sm text-muted">
-          {missingSpecific} catégorie(s) sur {totalCategories} utilisent la définition générale du critère spécifique de la note
-          explicative (§ III). Elles sont notables ; vous pouvez préciser leur intitulé ci-dessous si l&apos;organisation le souhaite.
+          {missingSpecific} catégorie{missingSpecific > 1 ? "s" : ""} sur {totalCategories} utilise{missingSpecific > 1 ? "nt" : ""}{" "}
+          la définition générale du critère spécifique. On peut les noter dès maintenant ; préciser un intitulé reste possible
+          plus bas.
         </p>
       )}
       {state?.error && <p className="w-full text-sm font-medium text-danger">{state.error}</p>}

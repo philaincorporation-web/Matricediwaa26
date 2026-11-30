@@ -77,7 +77,7 @@ async function CategoryTracking({ params }: { params: Params }) {
 
       {t.jurors.length === 0 ? (
         <EmptyState title="Aucun juré actif n'est affecté à cette catégorie.">
-          La catégorie ne pourra pas être traitée tant qu&apos;aucun juré actif n&apos;y est affecté.
+          Affectez au moins un juré pour que cette catégorie puisse être notée.
         </EmptyState>
       ) : (
         <section className="card overflow-hidden">

@@ -49,7 +49,7 @@ async function Tracking() {
       <PageHeader
         eyebrow="Organisation"
         title="Suivi des évaluations"
-        description="Avancement de la notation par catégorie et par juré. Aucune note n'est affichée sur cette page."
+        description="Qui a voté, catégorie par catégorie. Les notes elles-mêmes n'apparaissent pas ici."
       />
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_16rem]">
@@ -100,8 +100,9 @@ async function Tracking() {
           )}
           {totals.categoriesWithoutJury > 0 && (
             <Alert>
-              {totals.categoriesWithoutJury} catégorie{totals.categoriesWithoutJury > 1 ? "s n'ont" : " n'a"} aucun juré
-              affecté : elles ne pourront pas être traitées.
+              {totals.categoriesWithoutJury > 1
+                ? `${totals.categoriesWithoutJury} catégories n'ont encore aucun juré : personne ne peut les noter.`
+                : "Une catégorie n'a encore aucun juré : personne ne peut la noter."}
             </Alert>
           )}
         </ul>

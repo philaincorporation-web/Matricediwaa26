@@ -42,8 +42,7 @@ export function RecusalPanel({
     <section className="card p-5 text-sm">
       <p className="font-semibold">Conflit d&apos;intérêts ?</p>
       <p className="mt-1 text-muted">
-        Si vous avez un lien personnel ou professionnel avec cette candidature, récusez-vous : elle ne vous sera plus
-        attribuée.
+        Un lien personnel ou professionnel avec cette nomination ? Signalez-le, et vous ne la noterez pas.
       </p>
       <button type="button" onClick={() => dialogRef.current?.showModal()} className="btn btn-ghost mt-3 !px-4 !py-2 text-xs">
         Déclarer un conflit d&apos;intérêts

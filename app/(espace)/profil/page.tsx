@@ -37,23 +37,23 @@ async function Profile() {
       <div className="mt-6 border-t border-line pt-6">
         <p className="mb-1 text-sm font-semibold">Photo de profil</p>
         <p className="mb-4 text-xs text-muted">
-          Visible des membres connectés dans l&apos;indicateur de présence et le chat du jury.
+          Les autres membres la voient dans le chat et dans la liste des personnes en ligne.
         </p>
         <AvatarUploader name={user.name} avatarUrl={user.avatarUrl} />
       </div>
       <div className="mt-6 border-t border-line pt-6">
         <p className="mb-1 text-sm font-semibold">Application sur l&apos;écran d&apos;accueil</p>
         <p className="mb-4 text-xs text-muted">
-          Ouvrez l&apos;espace jury comme une application, en plein écran. Rien n&apos;est conservé sur l&apos;appareil : notes et
-          dossiers restent sur le serveur.
+          Ajoutez l&apos;espace jury à votre écran d&apos;accueil pour l&apos;ouvrir comme une application. Vos notes ne sont
+          jamais stockées sur le téléphone.
         </p>
         <InstallApp />
       </div>
       <div className="mt-6 border-t border-line pt-6">
         <p className="mb-1 text-sm font-semibold">Notifications sur cet appareil</p>
         <p className="mb-4 text-xs text-muted">
-          Recevez les annonces du jury (votes, réouvertures, catégories terminées…) même application fermée. Aucune note n&apos;y
-          figure jamais. Réglage propre à chaque appareil.
+          Recevez les nouvelles du jury (votes, catégories terminées…) même quand l&apos;application est fermée. À activer
+          sur chaque appareil.
         </p>
         <PushSettings vapidPublicKey={vapidPublicKey()} />
       </div>

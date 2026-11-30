@@ -54,7 +54,7 @@ async function Journal({ searchParams }: { searchParams: SearchParams }) {
       <PageHeader
         eyebrow="Organisation"
         title="Journal d'activité"
-        description="Historique des actions sensibles : comptes, évaluations, récusations, campagne. Il ne peut être ni modifié ni effacé, et ne contient aucune note."
+        description="Tout ce qui s'est passé d'important : comptes, évaluations, récusations, campagne. Rien ne peut y être modifié ni effacé."
         actions={
           <a href={`/api/audit/export${toQuery(withoutCursor)}`} className="btn btn-gold" download>
             Exporter en CSV

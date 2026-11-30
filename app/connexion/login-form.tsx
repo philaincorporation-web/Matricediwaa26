@@ -34,7 +34,7 @@ export function LoginForm() {
         {pending ? "Connexion…" : "Se connecter"}
       </button>
       <p className="text-center text-xs text-muted">
-        Pas encore de compte ? Votre accès est créé par l&apos;organisation, qui vous transmet un lien d&apos;activation.
+        Pas encore de compte ? L&apos;organisation vous enverra un lien pour créer votre accès.
       </p>
     </form>
   );

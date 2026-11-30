@@ -77,7 +77,7 @@ export function PresenceBar() {
   if (connection === "expired") {
     return (
       <a href="/connexion" className="pill bg-danger/10 text-danger">
-        Session expirée — se reconnecter
+        Session expirée, reconnectez-vous
       </a>
     );
   }
@@ -122,7 +122,7 @@ export function PresenceBar() {
           <OnlineList members={members} />
           {connection === "offline" && (
             <p className="mt-2 rounded-xl bg-danger/10 px-3 py-2 text-xs text-danger">
-              Connexion au serveur perdue. La liste sera actualisée au retour du réseau.
+              Connexion perdue. La liste se mettra à jour au retour du réseau.
             </p>
           )}
         </div>

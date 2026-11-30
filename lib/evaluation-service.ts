@@ -189,10 +189,10 @@ function evaluationAccess(
 }
 
 const ACCESS_MESSAGES: Record<Exclude<EvaluationAccess, { canEvaluate: true }>["reason"], string> = {
-  not_juror: "La saisie des notes est réservée aux membres du jury.",
-  not_assigned: "Vous n'êtes pas affecté(e) à cette catégorie : vous pouvez consulter les dossiers, mais pas noter.",
-  recused: "Vous vous êtes récusé(e) pour cette nomination.",
-  campaign_not_open: "La notation n'est pas ouverte.",
+  not_juror: "Seuls les membres du jury peuvent noter.",
+  not_assigned: "Cette catégorie ne vous a pas été confiée. Vous pouvez lire les dossiers, mais pas noter.",
+  recused: "Vous avez déclaré un conflit d'intérêts pour cette nomination.",
+  campaign_not_open: "La notation n'est pas ouverte pour le moment.",
   outside_window: "La période de notation est terminée ou n'a pas commencé.",
 };
 
@@ -434,7 +434,7 @@ async function notifyIfCategoryCompleted(tx: AnyTx, category: { id: string; numb
       recipients.map((r) => ({
         userId: r.id,
         type: "category.completed",
-        title: `La catégorie ${String(category.number).padStart(2, "0")} est entièrement traitée.`,
+        title: `Catégorie ${String(category.number).padStart(2, "0")} terminée : tout le jury a voté.`,
         body: category.name,
         href,
       })),
@@ -490,7 +490,7 @@ export async function reopenEvaluation(db: AnyDb, actor: Actor, evaluationId: st
     await tx.insert(notifications).values({
       userId: ev.jurorId,
       type: "evaluation.reopened",
-      title: "Une de vos évaluations a été rouverte pour correction.",
+      title: "L'organisation a rouvert une de vos évaluations.",
       body: motive,
     });
   });
