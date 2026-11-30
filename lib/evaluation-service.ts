@@ -585,3 +585,35 @@ export async function setSpecificCriterion(
     });
   });
 }
+
+/**
+ * « Catégorie suivante » pour un membre du jury : sa prochaine catégorie confiée (par numéro), et dedans
+ * la première nomination qu'il lui reste à noter (sinon la page de la catégorie). Null s'il n'y en a plus.
+ */
+export async function nextCategoryHref(db: AnyDb, actor: Actor, currentNumber: number): Promise<{ number: number; href: string } | null> {
+  if (!isVotingRole(actor.role)) return null;
+  const [next] = await db
+    .select({ id: categories.id, number: categories.number })
+    .from(juryAssignments)
+    .innerJoin(categories, eq(categories.id, juryAssignments.categoryId))
+    .where(and(eq(juryAssignments.userId, actor.id), sql`${categories.number} > ${currentNumber}`))
+    .orderBy(asc(categories.number))
+    .limit(1);
+  if (!next) return null;
+  const [todo] = await db
+    .select({ id: nominations.id })
+    .from(nominations)
+    .leftJoin(evaluations, and(eq(evaluations.nominationId, nominations.id), eq(evaluations.jurorId, actor.id)))
+    .leftJoin(juryRecusals, and(eq(juryRecusals.nominationId, nominations.id), eq(juryRecusals.userId, actor.id)))
+    .where(
+      and(
+        eq(nominations.categoryId, next.id),
+        activeNomination(),
+        sql`${juryRecusals.userId} is null`,
+        sql`(${evaluations.status} is null or ${evaluations.status} in ('draft', 'reopened'))`,
+      ),
+    )
+    .orderBy(asc(nominations.position))
+    .limit(1);
+  return { number: next.number, href: todo ? `/categories/${next.number}/${todo.id}` : `/categories/${next.number}` };
+}

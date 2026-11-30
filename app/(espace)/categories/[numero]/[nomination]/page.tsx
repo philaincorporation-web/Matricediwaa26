@@ -8,7 +8,7 @@ import { can, isVotingRole } from "@/lib/auth/permissions";
 import { NOMINEE_LIMITS } from "@/lib/nominee-admin-service";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { accessMessage, COMMENT_MAX, loadEvaluationContext } from "@/lib/evaluation-service";
+import { accessMessage, COMMENT_MAX, loadEvaluationContext, nextCategoryHref } from "@/lib/evaluation-service";
 import { ownRecusal, RECUSAL_REASON_MAX, RECUSAL_REASON_MIN } from "@/lib/recusal-service";
 import { consultationSummary, getDossier } from "@/lib/dossier-service";
 import { posterUrls } from "@/lib/poster-service";
@@ -52,9 +52,10 @@ async function Evaluation({ params }: { params: Params }) {
   const categoryLabel = `Catégorie ${String(category.number).padStart(2, "0")}`;
   // Jurés et présidentes votent : grille de saisie et récusation.
   const isJuror = isVotingRole(user.role);
-  const [recusal, dossier] = await Promise.all([
+  const [recusal, dossier, nextCategory] = await Promise.all([
     isJuror ? ownRecusal(db, user, ctx.nominationId) : null,
     getDossier(db, user, ctx.nominationId),
+    nextCategoryHref(db, user, category.number),
   ]);
   const consultation = consultationSummary(dossier);
   const evaluationStatus = ctx.evaluation?.status ?? null;
@@ -215,6 +216,7 @@ async function Evaluation({ params }: { params: Params }) {
           blockedReason={isJuror ? accessMessage(ctx.access) : null}
           readOnlyForStaff={!isJuror}
           nextHref={ctx.next ? `/categories/${category.number}/${ctx.next.id}` : `/categories/${category.number}`}
+          nextCategoryHref={nextCategory?.href ?? null}
           commentMax={COMMENT_MAX}
         />
         </div>

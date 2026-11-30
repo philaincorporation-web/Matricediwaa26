@@ -8,7 +8,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as schema from "@/lib/db/schema";
-import { saveEvaluation, setCampaignStatus, type Actor } from "@/lib/evaluation-service";
+import { nextCategoryHref, saveEvaluation, setCampaignStatus, type Actor } from "@/lib/evaluation-service";
 import { importReferential } from "@/lib/referential";
 import ExcelJS from "exceljs";
 import { trendsWorkbook } from "@/lib/trends-excel";
@@ -130,5 +130,23 @@ describe("tendances", () => {
     expect((await getTrends(db, j)).canExport).toBe(true);
     const logs = await db.select().from(schema.auditLogs).where(eq(schema.auditLogs.action, "trends.access_changed"));
     expect(logs).toHaveLength(5);
+  });
+});
+
+describe("catégorie suivante", () => {
+  it("mène à la première nomination à noter de la prochaine catégorie confiée", async () => {
+    const j = jurors[0];
+    const [c9] = await db.select().from(categories).where(eq(categories.number, 9));
+    const c9noms = (await db.select({ id: nominations.id }).from(nominations).where(eq(nominations.categoryId, c9.id)).orderBy(asc(nominations.position))).map((n) => n.id);
+    await db.insert(juryAssignments).values({ userId: j.id, categoryId: c9.id });
+
+    expect(await nextCategoryHref(db, j, 6)).toEqual({ number: 9, href: `/categories/9/${c9noms[0]}` });
+    // La première déjà notée : on va à la suivante.
+    await vote(j, c9noms[0], HIGH);
+    expect((await nextCategoryHref(db, j, 6))?.href).toBe(`/categories/9/${c9noms[1]}`);
+    // Après la dernière catégorie confiée : plus de bouton.
+    expect(await nextCategoryHref(db, j, 9)).toBeNull();
+    // Le Super Admin ne note pas.
+    expect(await nextCategoryHref(db, sa, 6)).toBeNull();
   });
 });

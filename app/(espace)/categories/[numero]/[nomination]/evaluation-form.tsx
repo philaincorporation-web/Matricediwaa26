@@ -31,6 +31,7 @@ export function EvaluationForm({
   blockedReason,
   readOnlyForStaff,
   nextHref,
+  nextCategoryHref,
   commentMax,
   consultation,
 }: {
@@ -45,6 +46,8 @@ export function EvaluationForm({
   blockedReason: string | null;
   readOnlyForStaff: boolean;
   nextHref: string;
+  /** Première nomination à noter dans la catégorie suivante du juré ; null s'il n'y en a plus. */
+  nextCategoryHref: string | null;
   commentMax: number;
   /** Consultation du dossier : recommandée, jamais bloquante. */
   consultation: { available: boolean; total: number; opened: number; ficheOpened: boolean; consulted: boolean };
@@ -179,8 +182,8 @@ export function EvaluationForm({
 
       {!readOnlyForStaff && (
         // Barre de synthèse collante : total indicatif et actions toujours visibles, y compris sur mobile.
-        <div className="sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-4 rounded-[1.75rem] bg-night p-4 pl-6 text-white shadow-[0_12px_32px_-12px_rgb(2_31_34/0.6)]">
-          <div className="mr-auto">
+        <div className="sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-[1.75rem] bg-night p-4 text-white shadow-[0_12px_32px_-12px_rgb(2_31_34/0.6)] sm:pl-6">
+          <div className="mr-auto pl-2 sm:pl-0">
             <p className="text-[0.6875rem] font-semibold uppercase tracking-wider text-gold">
               {locked ? "Total officiel" : "Total indicatif"}
             </p>
@@ -198,7 +201,8 @@ export function EvaluationForm({
           </div>
 
           {editable && (
-            <>
+            // Téléphone : boutons en pleine largeur sous le total ; plus grand : alignés à droite.
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
               <button
                 type="submit"
                 name="intent"
@@ -216,7 +220,7 @@ export function EvaluationForm({
               >
                 Vérifier et soumettre
               </button>
-            </>
+            </div>
           )}
           {!editable && !locked && blockedReason && (
             <p className="flex max-w-md items-start gap-2 rounded-2xl bg-white/10 px-4 py-2.5 text-sm">
@@ -228,9 +232,16 @@ export function EvaluationForm({
             </p>
           )}
           {locked && (
-            <Link href={nextHref} className="btn btn-gold">
-              Nomination suivante →
-            </Link>
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+              <Link href={nextHref} className="btn btn-gold">
+                Nomination suivante →
+              </Link>
+              {nextCategoryHref && (
+                <Link href={nextCategoryHref} className="btn btn-gold">
+                  Catégorie suivante →
+                </Link>
+              )}
+            </div>
           )}
         </div>
       )}
