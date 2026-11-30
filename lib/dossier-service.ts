@@ -7,6 +7,7 @@ import { can } from "./auth/permissions";
 import { categories, dossierViews, juryAssignments, nominationDocuments, nominationDossiers, nominations } from "./db/schema";
 import type { AnyDb } from "./db/types";
 import type { Actor } from "./evaluation-service";
+import { cleanFicheStatus, cleanFicheText, juryVisibleSources } from "./fiche-cleanup";
 
 export class DossierError extends Error {}
 
@@ -54,10 +55,14 @@ export async function getDossier(db: AnyDb, actor: Actor, nominationId: string) 
     country: dossier?.country ?? null,
     structure: dossier?.structure ?? null,
     domain: dossier?.domain ?? null,
-    ficheStatus: dossier?.ficheStatus ?? null,
-    presentation: dossier?.presentation ?? null,
-    fields: (dossier?.fields ?? []) as DossierField[],
-    sources: (dossier?.sources ?? []) as string[],
+    // Les mentions de travail (« À compléter », « À vérifier »…) ne sont jamais montrées au jury.
+    ficheStatus: cleanFicheStatus(dossier?.ficheStatus),
+    presentation: cleanFicheText(dossier?.presentation),
+    fields: ((dossier?.fields ?? []) as DossierField[]).flatMap((f) => {
+      const value = cleanFicheText(f.value);
+      return value ? [{ ...f, value }] : [];
+    }),
+    sources: juryVisibleSources((dossier?.sources ?? []) as string[]),
     hasFiche: Boolean(dossier?.ficheDocId),
     ficheOpened: opened.has(FICHE_TARGET),
     syncedAt: dossier?.syncedAt ?? null,

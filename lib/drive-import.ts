@@ -8,6 +8,8 @@
  *                                                               / (éventuel dossier de portfolio)
  */
 
+import { cleanFicheText } from "./fiche-cleanup";
+
 export type DriveItem = {
   name: string;
   kind: "folder" | "file" | "google-document" | "google-spreadsheets" | "google-presentation" | "unknown";
@@ -211,7 +213,7 @@ export function parseFiche(text: string): ParsedFiche {
 
   const clean = (key: string) => {
     const v = values.get(key)?.lines.filter((l) => !PLACEHOLDER.test(l) && !BOILERPLATE.test(l)) ?? [];
-    return v.length ? v.join("\n") : null;
+    return cleanFicheText(v.join("\n"));
   };
 
   return {
@@ -221,7 +223,7 @@ export function parseFiche(text: string): ParsedFiche {
     status: values.get("AVANCEMENT")?.lines[0] ?? null,
     structure: clean("STRUCTURE / MARQUE (LISTE OFFICIELLE)"),
     domain: clean("DOMAINE D'ACTIVITÉ"),
-    presentation: presentation && !PLACEHOLDER.test(presentation) ? presentation : null,
+    presentation: cleanFicheText(presentation),
     votePage: clean("PAGE DE VOTE"),
     fields: JURY_FIELDS.flatMap((key) => {
       const value = clean(key);
