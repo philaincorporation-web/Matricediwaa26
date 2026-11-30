@@ -16,6 +16,7 @@ const TONE: Record<string, string> = {
   "jury.recusal_declared": "bg-faint",
   "jury.recusal_lifted": "bg-faint",
   "jury.assigned": "bg-petrol",
+  "nomination.added": "bg-gold",
   "evaluation.cast": "bg-gold-soft",
   "votes.reset": "bg-danger",
 };

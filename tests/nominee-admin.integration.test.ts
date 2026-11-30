@@ -8,7 +8,8 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as schema from "@/lib/db/schema";
 import { categoryProgress, loadEvaluationContext, saveEvaluation, setCampaignStatus, type Actor } from "@/lib/evaluation-service";
-import { NomineeAdminError, restoreNomination, updateNominee, withdrawNomination } from "@/lib/nominee-admin-service";
+import { addNomination, NomineeAdminError, restoreNomination, updateNominee, withdrawNomination } from "@/lib/nominee-admin-service";
+import { listNotifications } from "@/lib/notification-service";
 import { importReferential } from "@/lib/referential";
 import { computeResults } from "@/lib/results-service";
 import { getCategoryTracking } from "@/lib/tracking-service";
@@ -137,5 +138,52 @@ describe("retrait et rétablissement", () => {
     // Un retrait n'affecte que sa catégorie.
     const other = await db.select().from(nominations).where(and(eq(nominations.categoryId, cat6.id)));
     expect(other.every((n) => n.withdrawnAt === null)).toBe(true);
+  });
+});
+
+describe("ajout d'une nomination", () => {
+  const empty = { headline: null, organization: null, bio: null, externalCode: null };
+
+  it("crée une nouvelle nominée en fin de liste et prévient les jurés de la catégorie", async () => {
+    await expect(addNomination(db, juror, cat6.id, { displayName: "Nouvelle Artiste", ...empty }, meta)).rejects.toBeInstanceOf(NomineeAdminError);
+    await expect(addNomination(db, sa, cat6.id, { displayName: " ", ...empty }, meta)).rejects.toThrow(/nom est obligatoire/);
+
+    const r = await addNomination(db, president, cat6.id, { displayName: "Nouvelle  Artiste", headline: "Chanteuse", organization: null, bio: null, externalCode: "TEST06-9" }, meta);
+    expect(r).toMatchObject({ categoryNumber: 6, reusedNominee: false });
+    const [n] = await db.select().from(nominations).where(eq(nominations.id, r.nominationId));
+    expect(n).toMatchObject({ position: cat6.noms.length + 1, externalCode: "TEST06-9", withdrawnAt: null });
+    const [fiche] = await db.select().from(nominees).where(eq(nominees.id, n.nomineeId));
+    expect(fiche).toMatchObject({ displayName: "Nouvelle Artiste", headline: "Chanteuse" });
+
+    // Elle entre dans les décomptes et le juré la voit.
+    expect(await loadEvaluationContext(db, juror, 6, r.nominationId)).not.toBeNull();
+    const note = (await listNotifications(db, juror)).find((x) => x.type === "nomination.added")!;
+    expect(note).toMatchObject({ title: "Nouvelle nomination à évaluer : Nouvelle Artiste", href: `/categories/6/${r.nominationId}` });
+    const [log] = await db.select().from(auditLogs).where(eq(auditLogs.action, "nomination.created"));
+    expect(log).toMatchObject({ actorId: president.id, metadata: { nominee: "Nouvelle Artiste", category: 6, reusedNominee: false } });
+  });
+
+  it("réutilise la fiche d'une personne déjà nommée ailleurs, sans doublon", async () => {
+    const [other] = await db
+      .select({ name: nominees.displayName, id: nominees.id })
+      .from(nominations)
+      .innerJoin(nominees, eq(nominees.id, nominations.nomineeId))
+      .innerJoin(categories, eq(categories.id, nominations.categoryId))
+      .where(eq(categories.number, 4))
+      .limit(1);
+    const before = (await db.select().from(nominees)).length;
+    const r = await addNomination(db, sa, cat6.id, { displayName: other.name.toUpperCase(), ...empty }, meta);
+    expect(r.reusedNominee).toBe(true);
+    expect((await db.select().from(nominees)).length).toBe(before);
+    const [n] = await db.select().from(nominations).where(eq(nominations.id, r.nominationId));
+    expect(n.nomineeId).toBe(other.id);
+  });
+
+  it("refuse un doublon dans la catégorie, et renvoie vers le rétablissement si elle avait été retirée", async () => {
+    const [first] = await db.select().from(nominees).where(eq(nominees.id, cat6.noms[0].nomineeId));
+    await expect(addNomination(db, sa, cat6.id, { displayName: first.displayName, ...empty }, meta)).rejects.toThrow(/déjà nommée/);
+    await withdrawNomination(db, sa, cat6.noms[0].id, "Retrait pour le test", meta);
+    await expect(addNomination(db, sa, cat6.id, { displayName: first.displayName, ...empty }, meta)).rejects.toThrow(/rétablissez/);
+    await restoreNomination(db, sa, cat6.noms[0].id, meta);
   });
 });

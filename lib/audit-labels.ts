@@ -43,6 +43,7 @@ export const AUDIT_ACTIONS: Record<string, { label: string; group: AuditGroup; s
   "nominee.updated": { label: "Nominée modifiée", group: "campagne" },
   "nomination.withdrawn": { label: "Nomination retirée", group: "campagne", sensitive: true },
   "nomination.restored": { label: "Nomination rétablie", group: "campagne" },
+  "nomination.created": { label: "Nomination ajoutée", group: "campagne", sensitive: true },
   "profile.avatar_updated": { label: "Photo de profil modifiée", group: "profil" },
   "profile.avatar_deleted": { label: "Photo de profil supprimée", group: "profil" },
   "results.quorum_changed": { label: "Quorum modifié", group: "resultats", sensitive: true },
@@ -125,6 +126,8 @@ export function describeDetails(action: string, metadata: unknown): string | nul
       return m.from ? `${m.from} → ${m.to}` : null;
     case "nomination.withdrawn":
       return `${m.nominee ?? "?"} · catégorie ${String(m.category ?? "?").padStart(2, "0")} · motif : ${m.reason ?? "—"}`;
+    case "nomination.created":
+      return `${m.nominee ?? "?"} · catégorie ${String(m.category ?? "?").padStart(2, "0")}${m.reusedNominee ? " (fiche existante)" : ""}`;
     case "nomination.restored":
       return `${m.nominee ?? "?"} · catégorie ${String(m.category ?? "?").padStart(2, "0")}`;
     case "chat.cleared":

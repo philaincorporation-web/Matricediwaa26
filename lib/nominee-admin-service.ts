@@ -4,13 +4,15 @@
  * - Modifier les informations d'une nominée (nom affiché, profession, structure, présentation).
  *   La fiche est commune à toutes ses catégories. La clé d'origine (nom de la liste officielle) ne change pas :
  *   les imports (référentiel, dossiers) continuent de la reconnaître.
+ * - Ajouter une nomination dans une catégorie (nouvelle nominée, ou fiche existante si le nom est déjà connu).
  * - Retirer une nomination : elle disparaît pour le jury et sort des décomptes et des résultats.
  *   Rien n'est effacé (évaluations conservées) et elle peut être rétablie.
  * Chaque opération est inscrite au journal d'activité.
  */
-import { and, eq, sql } from "drizzle-orm";
-import { can } from "./auth/permissions";
-import { auditLogs, campaigns, categories, nominations, nominees } from "./db/schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { can, VOTING_ROLES } from "./auth/permissions";
+import { normalizeName } from "./data-integrity";
+import { auditLogs, campaigns, categories, juryAssignments, nominations, nominees, notifications, users } from "./db/schema";
 import type { AnyDb } from "./db/types";
 import type { Actor, RequestMeta } from "./evaluation-service";
 
@@ -126,5 +128,99 @@ export async function restoreNomination(db: AnyDb, actor: Actor, nominationId: s
       metadata: { nominee: row.name, category: row.categoryNumber },
       ip: meta.ip,
     });
+  });
+}
+
+export type NewNomination = NomineeUpdate & { externalCode: unknown };
+
+/**
+ * Ajoute une nomination à une catégorie. Si une fiche porte déjà ce nom (casse et accents ignorés),
+ * elle est réutilisée : une même personne garde une seule fiche, quelle que soit la catégorie.
+ */
+export async function addNomination(db: AnyDb, actor: Actor, categoryId: string, input: NewNomination, meta: RequestMeta) {
+  assertCanManage(actor);
+  const displayName = clean(input.displayName, NOMINEE_LIMITS.displayName, "Nom")?.replace(/\s+/g, " ");
+  if (!displayName || displayName.length < 2) throw new NomineeAdminError("Le nom est obligatoire.");
+  const details = {
+    headline: clean(input.headline, NOMINEE_LIMITS.headline, "Profession"),
+    organization: clean(input.organization, NOMINEE_LIMITS.organization, "Structure"),
+    bio: clean(input.bio, NOMINEE_LIMITS.bio, "Présentation"),
+  };
+  const externalCode = clean(input.externalCode, 40, "Code de nomination");
+
+  return db.transaction(async (tx) => {
+    const [category] = await tx
+      .select({ id: categories.id, number: categories.number, name: categories.name, campaignStatus: campaigns.status })
+      .from(categories)
+      .innerJoin(campaigns, eq(campaigns.id, categories.campaignId))
+      .where(eq(categories.id, categoryId));
+    if (!category) throw new NomineeAdminError("Catégorie introuvable.");
+    if (FROZEN_STATUSES.includes(category.campaignStatus)) {
+      throw new NomineeAdminError("Les résultats sont validés : la liste des nominations ne peut plus changer.");
+    }
+
+    const key = normalizeName(displayName);
+    // Clé d'origine, ou nom affiché (une fiche renommée garde sa clé d'origine).
+    const existing =
+      (await tx.select().from(nominees).where(eq(nominees.normalizedName, key)))[0] ??
+      (await tx.select().from(nominees)).find((n) => normalizeName(n.displayName) === key);
+    const reused = Boolean(existing);
+    let nominee: typeof nominees.$inferSelect;
+    if (existing) {
+      nominee = existing;
+      const [already] = await tx
+        .select({ withdrawnAt: nominations.withdrawnAt })
+        .from(nominations)
+        .where(and(eq(nominations.categoryId, categoryId), eq(nominations.nomineeId, nominee.id)));
+      if (already) {
+        throw new NomineeAdminError(
+          already.withdrawnAt
+            ? `${nominee.displayName} a été retirée de cette catégorie : rétablissez sa nomination plutôt que de l'ajouter à nouveau.`
+            : `${nominee.displayName} est déjà nommée dans cette catégorie.`,
+        );
+      }
+      // Fiche existante : on ne complète que les informations encore vides.
+      const fill = Object.fromEntries(Object.entries(details).filter(([k, v]) => v && !existing[k as keyof typeof details]));
+      if (Object.keys(fill).length > 0) await tx.update(nominees).set({ ...fill, updatedAt: new Date() }).where(eq(nominees.id, nominee.id));
+    } else {
+      [nominee] = await tx.insert(nominees).values({ displayName, normalizedName: key, ...details }).returning();
+    }
+
+    const [{ next }] = await tx
+      .select({ next: sql<number>`coalesce(max(${nominations.position}), 0) + 1`.mapWith(Number) })
+      .from(nominations)
+      .where(eq(nominations.categoryId, categoryId));
+    const [nomination] = await tx
+      .insert(nominations)
+      .values({ categoryId, nomineeId: nominee.id, position: next, externalCode })
+      .returning({ id: nominations.id });
+
+    // Les jurés de la catégorie ont une nomination de plus à évaluer.
+    const jurors = await tx
+      .select({ id: users.id })
+      .from(juryAssignments)
+      .innerJoin(users, and(eq(users.id, juryAssignments.userId), eq(users.status, "active"), inArray(users.role, [...VOTING_ROLES])))
+      .where(eq(juryAssignments.categoryId, categoryId));
+    const num = String(category.number).padStart(2, "0");
+    if (jurors.length > 0) {
+      await tx.insert(notifications).values(
+        jurors.map((j) => ({
+          userId: j.id,
+          type: "nomination.added",
+          title: `Nouvelle nomination à évaluer : ${nominee.displayName}`,
+          body: `Catégorie ${num} · ${category.name}`,
+          href: `/categories/${category.number}/${nomination.id}`,
+        })),
+      );
+    }
+    await tx.insert(auditLogs).values({
+      actorId: actor.id,
+      action: "nomination.created",
+      entityType: "nomination",
+      entityId: nomination.id,
+      metadata: { nominee: nominee.displayName, category: category.number, reusedNominee: reused },
+      ip: meta.ip,
+    });
+    return { nominationId: nomination.id, categoryNumber: category.number, reusedNominee: reused };
   });
 }

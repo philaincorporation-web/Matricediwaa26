@@ -5,7 +5,11 @@ import { Suspense } from "react";
 import { EmptyState, PageHeader, SkeletonBlock } from "@/components/page-header";
 import { PosterAvatar } from "@/components/poster-avatar";
 import { posterUrls } from "@/lib/poster-service";
-import { getCategoryDetail, type NominationRow } from "@/lib/queries";
+import { getCategoryDetail, listNomineeNames, type NominationRow } from "@/lib/queries";
+import { can } from "@/lib/auth/permissions";
+import { requireUser } from "@/lib/auth/session";
+import { NOMINEE_LIMITS } from "@/lib/nominee-admin-service";
+import { AddNomination } from "./add-nomination";
 import { specificCriterionFor } from "@/lib/scoring/matrix";
 
 export const metadata: Metadata = { title: "Catégorie" };
@@ -36,6 +40,9 @@ async function Category({ params }: { params: Params }) {
   const detail = await getCategoryDetail(number);
   if (!detail) notFound();
   const { category, nominations, withdrawn } = detail;
+  const user = await requireUser();
+  const canManage = can(user.role, "nominations.manage");
+  const knownNames = canManage ? await listNomineeNames() : [];
   const specific = specificCriterionFor(category);
 
   return (
@@ -50,6 +57,16 @@ async function Category({ params }: { params: Params }) {
         eyebrow={`Catégorie ${String(category.number).padStart(2, "0")}`}
         title={category.name}
         description={category.description ?? undefined}
+        actions={
+          canManage ? (
+            <AddNomination
+              categoryId={category.id}
+              categoryLabel={`Catégorie ${String(category.number).padStart(2, "0")} · ${category.name}`}
+              knownNames={knownNames}
+              limits={NOMINEE_LIMITS}
+            />
+          ) : undefined
+        }
       />
 
       <section className="card mb-6 flex flex-wrap items-center gap-4 p-5">

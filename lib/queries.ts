@@ -255,6 +255,13 @@ export async function getCategoryDetail(number: number) {
   };
 }
 
+/** Noms des nominées déjà connues (suggestions à l'ajout d'une nomination). Direction uniquement. */
+export async function listNomineeNames() {
+  await requirePermission("nominations.manage");
+  const rows = await db.select({ name: nominees.displayName }).from(nominees).orderBy(asc(nominees.displayName));
+  return rows.map((r) => r.name);
+}
+
 export async function getOverview() {
   const user = await requireUser();
   const { campaign, items } = await listCategories();
