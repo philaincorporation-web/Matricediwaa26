@@ -1,6 +1,8 @@
 "use client";
 
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
+import jsQR from "jsqr";
+import { codeFromPosterQr, mergeCode } from "@/lib/nomination-code";
 import { thumbnailCrop } from "@/lib/poster-frame";
 import { removePosterAction, uploadPosterAction } from "./admin-actions";
 
@@ -9,7 +11,34 @@ const RAW_MAX_BYTES = 20 * 1024 * 1024;
 /** Les deux images doivent tenir ensemble sous la limite d'envoi (1 Mo). */
 const POSTER_BUDGET = 850_000;
 
-type Prepared = { poster: Blob; thumb: Blob; posterUrl: string; thumbUrl: string; official: boolean; at: number };
+type Prepared = {
+  poster: Blob;
+  thumb: Blob;
+  posterUrl: string;
+  thumbUrl: string;
+  official: boolean;
+  /** Code lu dans le QR code de l'affiche (adresse de vote), s'il a pu être lu. */
+  detectedCode: string | null;
+  at: number;
+};
+
+/** Lit le QR code de l'affiche : d'abord le coin bas-droit (emplacement sur les affiches officielles), puis l'image entière. */
+function readPosterCode(bitmap: ImageBitmap): string | null {
+  const scan = (sx: number, sy: number, sw: number, sh: number, scale: number) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(sw * scale));
+    canvas.height = Math.max(1, Math.round(sh * scale));
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+    ctx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+    const { data, width, height } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    return codeFromPosterQr(jsQR(data, width, height)?.data);
+  };
+  const { width: w, height: h } = bitmap;
+  return (
+    scan(w * 0.8, h * 0.75, w * 0.2, h * 0.22, Math.min(1, 700 / (w * 0.2))) ??
+    scan(0, 0, w, h, Math.min(1, 1200 / Math.max(w, h)))
+  );
+}
 
 const toJpeg = (canvas: HTMLCanvasElement, quality: number) =>
   new Promise<Blob>((resolve, reject) => canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("encodage"))), "image/jpeg", quality));
@@ -49,6 +78,7 @@ async function prepare(file: File): Promise<Prepared> {
       posterUrl: URL.createObjectURL(poster),
       thumbUrl: URL.createObjectURL(thumb),
       official: Math.abs(bitmap.width - bitmap.height) / Math.max(bitmap.width, bitmap.height) < 0.02,
+      detectedCode: readPosterCode(bitmap),
       at: Date.now(),
     };
   } finally {
@@ -56,7 +86,17 @@ async function prepare(file: File): Promise<Prepared> {
   }
 }
 
-export function PosterUploader({ nominationId, currentThumb }: { nominationId: string; currentThumb: string | null }) {
+export function PosterUploader({
+  nominationId,
+  currentThumb,
+  currentCode,
+}: {
+  nominationId: string;
+  currentThumb: string | null;
+  /** Code officiel déjà enregistré (null s'il n'y en a pas ou s'il est provisoire). */
+  currentCode: string | null;
+}) {
+  const codeRef = useRef<HTMLInputElement>(null);
   const [uploadState, upload, uploading] = useActionState(uploadPosterAction, undefined);
   const [removeState, remove, removing] = useActionState(removePosterAction, undefined);
   const [draft, setPrepared] = useState<Prepared | null>(null);
@@ -100,6 +140,7 @@ export function PosterUploader({ nominationId, currentThumb }: { nominationId: s
     data.set("nominationId", nominationId);
     data.set("poster", prepared.poster, "affiche.jpg");
     data.set("thumb", prepared.thumb, "pastille.jpg");
+    data.set("code", codeRef.current?.value ?? "");
     startTransition(() => upload(data));
   }
 
@@ -117,6 +158,23 @@ export function PosterUploader({ nominationId, currentThumb }: { nominationId: s
             {/* eslint-disable-next-line @next/next/no-img-element -- aperçu local avant envoi */}
             <img src={prepared.posterUrl} alt="Aperçu de l'affiche" className="h-24 w-auto rounded-lg bg-night object-contain" />
           </div>
+          <label className="mt-3 block text-xs font-semibold">
+            Code de nomination
+            <input
+              ref={codeRef}
+              key={prepared.at}
+              name="code"
+              defaultValue={prepared.detectedCode ? mergeCode(currentCode, prepared.detectedCode) : (currentCode ?? "")}
+              placeholder="Ex. : FACMA01"
+              maxLength={40}
+              className="field mt-1 font-mono font-normal uppercase"
+            />
+          </label>
+          <p className="mt-1 text-xs text-muted">
+            {prepared.detectedCode
+              ? "Lu automatiquement sur le QR code de l'affiche. Vous pouvez le corriger."
+              : "Le QR code de l'affiche n'a pas pu être lu : saisissez le code s'il est connu."}
+          </p>
           <p className="mt-2 text-xs text-muted">
             {prepared.official
               ? "Affiche carrée : la pastille est cadrée sur la photo, comme pour les affiches officielles."

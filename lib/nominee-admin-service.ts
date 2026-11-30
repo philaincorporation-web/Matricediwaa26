@@ -12,7 +12,9 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { can, VOTING_ROLES } from "./auth/permissions";
 import { normalizeName } from "./data-integrity";
-import { auditLogs, campaigns, categories, juryAssignments, nominations, nominees, notifications, users } from "./db/schema";
+import { auditLogs, campaigns, categories, juryAssignments, nominationDossiers, nominations, nominees, notifications, users } from "./db/schema";
+import { FICHE_FIELDS, FICHE_STATUSES, type FicheFieldKey } from "./fiche-fields";
+import { officialCode } from "./nomination-code";
 import type { AnyDb } from "./db/types";
 import type { Actor, RequestMeta } from "./evaluation-service";
 
@@ -146,7 +148,9 @@ export async function addNomination(db: AnyDb, actor: Actor, categoryId: string,
     organization: clean(input.organization, NOMINEE_LIMITS.organization, "Structure"),
     bio: clean(input.bio, NOMINEE_LIMITS.bio, "Présentation"),
   };
-  const externalCode = clean(input.externalCode, 40, "Code de nomination");
+  const rawCode = clean(input.externalCode, 40, "Code de nomination");
+  const externalCode = rawCode ? officialCode(rawCode) : null;
+  if (rawCode && !externalCode) throw new NomineeAdminError("Code de nomination invalide (exemple : FACMA01).");
 
   return db.transaction(async (tx) => {
     const [category] = await tx
@@ -222,5 +226,79 @@ export async function addNomination(db: AnyDb, actor: Actor, categoryId: string,
       ip: meta.ip,
     });
     return { nominationId: nomination.id, categoryNumber: category.number, reusedNominee: reused };
+  });
+}
+
+/* ───────────── Fiche technique (saisie dans l'application) ───────────── */
+
+
+export type FicheInput = {
+  displayName: unknown;
+  code: unknown;
+  country: unknown;
+  structure: unknown;
+  domain: unknown;
+  presentation: unknown;
+  status: unknown;
+  fields: Partial<Record<FicheFieldKey, unknown>>;
+};
+
+/**
+ * Complète la fiche technique d'une nomination (et le nom affiché de la nominée).
+ * La fiche est marquée « modifiée dans l'application » : l'import du Drive ne réécrira plus son contenu.
+ */
+export async function updateFiche(db: AnyDb, actor: Actor, nominationId: string, input: FicheInput, meta: RequestMeta) {
+  assertCanManage(actor);
+  const displayName = clean(input.displayName, NOMINEE_LIMITS.displayName, "Nom")?.replace(/\s+/g, " ");
+  if (!displayName || displayName.length < 2) throw new NomineeAdminError("Le nom est obligatoire.");
+  const rawCode = clean(input.code, 40, "Code de nomination");
+  const code = rawCode ? officialCode(rawCode) : null;
+  if (rawCode && !code) throw new NomineeAdminError("Code de nomination invalide (exemple : FACMA01).");
+  const status = typeof input.status === "string" && (FICHE_STATUSES as readonly string[]).includes(input.status) ? input.status : "En cours";
+  const header = {
+    country: clean(input.country, 120, "Pays"),
+    structure: clean(input.structure, 200, "Structure"),
+    domain: clean(input.domain, 300, "Domaine d'activité"),
+    presentation: clean(input.presentation, NOMINEE_LIMITS.bio, "Présentation"),
+  };
+  const edited = FICHE_FIELDS.flatMap((f) => {
+    const value = clean(input.fields[f.key], f.max, f.title);
+    return value ? [{ section: f.section, label: f.label, value }] : [];
+  });
+
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ nomineeId: nominations.nomineeId, code: nominations.externalCode, name: nominees.displayName })
+      .from(nominations)
+      .innerJoin(nominees, eq(nominees.id, nominations.nomineeId))
+      .where(eq(nominations.id, nominationId));
+    if (!row) throw new NomineeAdminError("Nomination introuvable.");
+    const [existing] = await tx.select().from(nominationDossiers).where(eq(nominationDossiers.nominationId, nominationId));
+
+    // Les rubriques hors formulaire (ex. « Autre nomination DIWAA 2026 ») sont conservées.
+    const editable = new Set<string>(FICHE_FIELDS.map((f) => f.label));
+    const kept = ((existing?.fields ?? []) as { section: string; label: string; value: string }[]).filter((f) => !editable.has(f.label));
+    const values = { ...header, ficheStatus: status, fields: [...edited, ...kept], editedAt: new Date(), editedBy: actor.id };
+
+    if (existing) await tx.update(nominationDossiers).set(values).where(eq(nominationDossiers.nominationId, nominationId));
+    else await tx.insert(nominationDossiers).values({ nominationId, ...values, sources: [], syncedAt: new Date() });
+
+    if (displayName !== row.name) await tx.update(nominees).set({ displayName, updatedAt: new Date() }).where(eq(nominees.id, row.nomineeId));
+    if (code && code !== row.code) await tx.update(nominations).set({ externalCode: code }).where(eq(nominations.id, nominationId));
+
+    await tx.insert(auditLogs).values({
+      actorId: actor.id,
+      action: "fiche.updated",
+      entityType: "nomination",
+      entityId: nominationId,
+      metadata: {
+        nominee: displayName,
+        status,
+        fields: edited.length,
+        ...(displayName !== row.name && { from: row.name, to: displayName }),
+        ...(code && code !== row.code && { code }),
+      },
+      ip: meta.ip,
+    });
   });
 }

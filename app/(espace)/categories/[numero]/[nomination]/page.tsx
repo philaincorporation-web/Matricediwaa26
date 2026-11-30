@@ -6,6 +6,8 @@ import { PosterAvatar } from "@/components/poster-avatar";
 import { SkeletonBlock } from "@/components/page-header";
 import { can, isVotingRole } from "@/lib/auth/permissions";
 import { NOMINEE_LIMITS } from "@/lib/nominee-admin-service";
+import { FICHE_FIELDS } from "@/lib/fiche-fields";
+import { officialCode } from "@/lib/nomination-code";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { accessMessage, COMMENT_MAX, loadEvaluationContext, nextCategoryHref } from "@/lib/evaluation-service";
@@ -97,7 +99,10 @@ async function Evaluation({ params }: { params: Params }) {
               {(dossier?.structure ?? nominee.organization) && (
                 <p className="text-sm text-muted">{dossier?.structure ?? nominee.organization}</p>
               )}
-              {ctx.externalCode && <span className="pill mt-2 bg-ground font-mono text-muted">{ctx.externalCode}</span>}
+              {/* Seul un code au format officiel est affiché (jamais « À confirmer » ni un identifiant provisoire). */}
+              {officialCode(ctx.externalCode) && (
+                <span className="pill mt-2 bg-ground font-mono text-muted">{officialCode(ctx.externalCode)}</span>
+              )}
             </div>
 
             {nominee.bio && <p className="mt-5 whitespace-pre-line text-sm leading-relaxed">{nominee.bio}</p>}
@@ -179,16 +184,25 @@ async function Evaluation({ params }: { params: Params }) {
           {can(user.role, "nominations.manage") && (
             <NomineeAdminPanel
               nominationId={ctx.nominationId}
-              nominee={{
-                id: nominee.id,
+              fiche={{
                 displayName: nominee.displayName,
-                headline: nominee.headline,
-                organization: nominee.organization,
-                bio: nominee.bio,
+                code: officialCode(ctx.externalCode),
+                country: dossier?.country ?? null,
+                structure: dossier?.structure ?? nominee.organization,
+                domain: dossier?.domain ?? null,
+                presentation: dossier?.presentation ?? nominee.bio,
+                status: dossier?.ficheStatus ?? null,
+                fields: Object.fromEntries(
+                  FICHE_FIELDS.flatMap((f) => {
+                    const value = dossier?.fields.find((x) => x.label === f.label)?.value ?? (f.key === "profession" ? nominee.headline : null);
+                    return value ? [[f.key, value]] : [];
+                  }),
+                ),
+                fromDrive: Boolean(dossier?.hasFiche),
               }}
               otherCategories={ctx.otherCategories.length}
               withdrawn={ctx.withdrawn ? { at: ctx.withdrawn.at.toISOString(), reason: ctx.withdrawn.reason } : null}
-              limits={NOMINEE_LIMITS}
+              nameMax={NOMINEE_LIMITS.displayName}
               posterThumb={posterUrls(ctx.nominationId, ctx.posterHash)?.thumb ?? null}
             />
           )}

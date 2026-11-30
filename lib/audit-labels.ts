@@ -44,6 +44,7 @@ export const AUDIT_ACTIONS: Record<string, { label: string; group: AuditGroup; s
   "trends.exported": { label: "Tendances exportées (Excel)", group: "campagne", sensitive: true },
   "trends.access_changed": { label: "Accès aux tendances modifié", group: "comptes" },
   "nominee.updated": { label: "Nominée modifiée", group: "campagne" },
+  "fiche.updated": { label: "Fiche technique complétée", group: "campagne" },
   "nomination.withdrawn": { label: "Nomination retirée", group: "campagne", sensitive: true },
   "nomination.restored": { label: "Nomination rétablie", group: "campagne" },
   "nomination.created": { label: "Nomination ajoutée", group: "campagne", sensitive: true },
@@ -133,6 +134,10 @@ export function describeDetails(action: string, metadata: unknown): string | nul
       return `${m.source ?? "source"} · ${m.categories ?? "?"} catégories · ${m.nominations ?? "?"} nominations · ${m.createdNominations ?? 0} créée(s)`;
     case "dossiers.imported":
       return `${m.family ?? ""} · ${m.imported ?? 0} dossier(s) · ${m.withoutDocuments ?? 0} sans pièce${num(m.unmatched) ? ` · ${m.unmatched} non rattaché(s)` : ""}`;
+    case "fiche.updated":
+      return [m.nominee, m.from && `${m.from} → ${m.to}`, m.code && `code ${m.code}`, `${m.fields ?? 0} rubrique(s)`, m.status && `fiche ${String(m.status).toLowerCase()}`]
+        .filter(Boolean)
+        .join(" · ");
     case "nominee.updated":
       return m.from ? `${m.from} → ${m.to}` : null;
     case "nomination.withdrawn":

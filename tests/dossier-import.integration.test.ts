@@ -242,6 +242,23 @@ describe("import", () => {
     expect(await db.select().from(nominationDossiers)).toHaveLength(2);
   });
 
+  it("ne réécrit pas une fiche complétée dans l'application", async () => {
+    const [blandine] = await db
+      .select({ id: nominations.id })
+      .from(nominations)
+      .innerJoin(nominees, eq(nominees.id, nominations.nomineeId))
+      .where(eq(nominees.displayName, "Blandine RUFINO"));
+    await db
+      .update(nominationDossiers)
+      .set({ presentation: "Texte complété par la direction.", country: "Gabon", editedAt: new Date() })
+      .where(eq(nominationDossiers.nominationId, blandine.id));
+    await importDossiersFromDrive(db, fakeFetch, "FAMILY0000001");
+    const [d] = await db.select().from(nominationDossiers).where(eq(nominationDossiers.nominationId, blandine.id));
+    expect(d).toMatchObject({ presentation: "Texte complété par la direction.", country: "Gabon", ficheDocId: "FICHEBLA0001" });
+    // Les pièces du Drive restent synchronisées.
+    expect((await db.select().from(nominationDocuments).where(eq(nominationDocuments.nominationId, blandine.id))).length).toBeGreaterThan(0);
+  });
+
   it("refuse un dossier racine inaccessible avec un message clair", async () => {
     await expect(importDossiersFromDrive(db, fakeFetch, "INCONNU00001")).rejects.toThrow(/partagé/);
   });

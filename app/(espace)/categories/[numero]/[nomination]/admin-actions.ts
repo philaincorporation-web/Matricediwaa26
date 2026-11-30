@@ -4,7 +4,8 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { NomineeAdminError, restoreNomination, updateNominee, withdrawNomination } from "@/lib/nominee-admin-service";
+import { FICHE_FIELDS } from "@/lib/fiche-fields";
+import { NomineeAdminError, restoreNomination, updateFiche, updateNominee, withdrawNomination } from "@/lib/nominee-admin-service";
 import { PosterError, removePoster, saveUploadedPoster } from "@/lib/poster-service";
 import { addDocumentLink, DocumentError, removeDocument } from "@/lib/document-admin-service";
 import { getRequestMeta } from "@/lib/request-meta";
@@ -77,7 +78,7 @@ export async function uploadPosterAction(_prev: AdminFormState, formData: FormDa
   const [thumb, poster] = await Promise.all([bytesOf(formData, "thumb"), bytesOf(formData, "poster")]);
   if (!thumb || !poster) return { error: "Aucune image reçue.", at: Date.now() };
   return run(async () => {
-    await saveUploadedPoster(db, user, nominationId.data, { thumb, poster }, await getRequestMeta());
+    await saveUploadedPoster(db, user, nominationId.data, { thumb, poster }, await getRequestMeta(), field(formData, "code"));
     return "Affiche enregistrée.";
   });
 }
@@ -115,5 +116,31 @@ export async function removeDocumentAction(_prev: AdminFormState, formData: Form
   return run(async () => {
     await removeDocument(db, user, documentId.data, await getRequestMeta());
     return "Pièce supprimée.";
+  });
+}
+
+/** Fiche technique complète (direction du jury). */
+export async function updateFicheAction(_prev: AdminFormState, formData: FormData): Promise<AdminFormState> {
+  const user = await requireUser();
+  const nominationId = z.uuid().safeParse(formData.get("nominationId"));
+  if (!nominationId.success) return { error: "Nomination invalide.", at: Date.now() };
+  return run(async () => {
+    await updateFiche(
+      db,
+      user,
+      nominationId.data,
+      {
+        displayName: field(formData, "displayName"),
+        code: field(formData, "code"),
+        country: field(formData, "country"),
+        structure: field(formData, "structure"),
+        domain: field(formData, "domain"),
+        presentation: field(formData, "presentation"),
+        status: field(formData, "status"),
+        fields: Object.fromEntries(FICHE_FIELDS.map((f) => [f.key, field(formData, f.key)])),
+      },
+      await getRequestMeta(),
+    );
+    return "Fiche enregistrée.";
   });
 }

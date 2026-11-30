@@ -306,7 +306,8 @@ export const nominationDossiers = pgTable("nomination_dossiers", {
   nominationId: uuid("nomination_id")
     .primaryKey()
     .references(() => nominations.id, { onDelete: "cascade" }),
-  driveFolderId: text("drive_folder_id").notNull(),
+  /** Dossier du Drive ; null pour une fiche saisie dans l'application. */
+  driveFolderId: text("drive_folder_id"),
   ficheDocId: text("fiche_doc_id"),
   country: text("country"),
   structure: text("structure"),
@@ -318,6 +319,9 @@ export const nominationDossiers = pgTable("nomination_dossiers", {
   fields: jsonb("fields").notNull().default([]),
   sources: jsonb("sources").notNull().default([]),
   syncedAt: timestamp("synced_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Fiche complétée dans l'application : l'import du Drive ne réécrit plus son contenu. */
+  editedAt: timestamp("edited_at", { withTimezone: true }),
+  editedBy: uuid("edited_by").references(() => users.id, { onDelete: "restrict" }),
 });
 
 /**

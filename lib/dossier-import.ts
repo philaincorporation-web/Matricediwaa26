@@ -4,6 +4,7 @@
  */
 import { and, eq, notInArray, sql } from "drizzle-orm";
 import { normalizeName } from "./data-integrity";
+import { officialCode } from "./nomination-code";
 import { auditLogs, campaigns, categories, nominationDocuments, nominationDossiers, nominations, nominees } from "./db/schema";
 import type { AnyDb } from "./db/types";
 import {
@@ -126,16 +127,17 @@ export async function importDossiersFromDrive(db: AnyDb, fetcher: Fetcher, famil
           })
           .onConflictDoUpdate({
             target: nominationDossiers.nominationId,
+            // Une fiche complétée dans l'application garde son contenu : seuls les liens vers le Drive sont mis à jour.
             set: {
               driveFolderId: folder.id!,
               ficheDocId: ficheDoc?.id ?? null,
-              country: fiche?.country ?? null,
-              structure: fiche?.structure ?? null,
-              domain: fiche?.domain ?? null,
-              ficheStatus: fiche?.status ?? null,
-              presentation: fiche?.presentation ?? null,
-              fields: fiche?.fields ?? [],
-              sources: fiche?.sources ?? [],
+              country: sql`case when ${nominationDossiers.editedAt} is null then ${fiche?.country ?? null} else ${nominationDossiers.country} end`,
+              structure: sql`case when ${nominationDossiers.editedAt} is null then ${fiche?.structure ?? null} else ${nominationDossiers.structure} end`,
+              domain: sql`case when ${nominationDossiers.editedAt} is null then ${fiche?.domain ?? null} else ${nominationDossiers.domain} end`,
+              ficheStatus: sql`case when ${nominationDossiers.editedAt} is null then ${fiche?.status ?? null} else ${nominationDossiers.ficheStatus} end`,
+              presentation: sql`case when ${nominationDossiers.editedAt} is null then ${fiche?.presentation ?? null} else ${nominationDossiers.presentation} end`,
+              fields: sql`case when ${nominationDossiers.editedAt} is null then ${JSON.stringify(fiche?.fields ?? [])}::jsonb else ${nominationDossiers.fields} end`,
+              sources: sql`case when ${nominationDossiers.editedAt} is null then ${JSON.stringify(fiche?.sources ?? [])}::jsonb else ${nominationDossiers.sources} end`,
               syncedAt: new Date(),
             },
           });
@@ -163,7 +165,9 @@ export async function importDossiersFromDrive(db: AnyDb, fetcher: Fetcher, famil
         }
 
         // Code public de nomination et photo officielle (sans écraser une photo déjà renseignée ailleurs).
-        if (fiche?.code) await tx.update(nominations).set({ externalCode: fiche.code }).where(eq(nominations.id, nomination.id));
+        // Seul un code au format officiel est repris (jamais « À confirmer ») ; un code déjà officiel n'est pas remplacé par rien.
+        const code = officialCode(fiche?.code);
+        if (code) await tx.update(nominations).set({ externalCode: code }).where(eq(nominations.id, nomination.id));
         const photo = documents.find((d) => d.kind === "photo");
         if (photo && !nomination.photoUrl) {
           await tx

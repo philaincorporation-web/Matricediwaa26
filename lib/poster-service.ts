@@ -8,6 +8,7 @@ import { can } from "./auth/permissions";
 import { auditLogs, nominationPosters, nominations, nominees } from "./db/schema";
 import type { AnyDb } from "./db/types";
 import type { Actor, RequestMeta } from "./evaluation-service";
+import { mergeCode, officialCode } from "./nomination-code";
 import { MANUAL_POSTER_SOURCE, POSTER_MAX_BYTES, THUMB_MAX_BYTES } from "./poster-frame";
 
 export type PosterSize = "thumb" | "full";
@@ -46,11 +47,16 @@ export async function saveUploadedPoster(
   nominationId: string,
   files: { thumb: Uint8Array; poster: Uint8Array },
   meta: RequestMeta,
+  /** Code de nomination lu sur l'affiche (QR code) ou saisi : enregistré avec elle. */
+  rawCode?: string | null,
 ) {
   if (!can(actor.role, "nominations.manage")) throw new PosterError("Seule la direction du jury peut changer une affiche.");
   const { thumb, poster } = files;
   if (!isJpeg(thumb) || !isJpeg(poster)) throw new PosterError("Image invalide : elle doit être au format JPEG.");
   if (poster.length > POSTER_MAX_BYTES || thumb.length > THUMB_MAX_BYTES) throw new PosterError("Image trop lourde.");
+
+  const code = rawCode?.trim() ? officialCode(rawCode) : null;
+  if (rawCode?.trim() && !code) throw new PosterError("Code de nomination invalide (exemple : FACMA01).");
 
   const [nomination] = await db
     .select({ id: nominations.id, code: nominations.externalCode, name: nominees.displayName })
@@ -64,17 +70,19 @@ export async function saveUploadedPoster(
     poster,
     sourceHash: createHash("sha256").update(poster).digest("hex"),
     sourceUrl: MANUAL_POSTER_SOURCE,
-    sourceCode: nomination.code ?? MANUAL_POSTER_SOURCE,
+    sourceCode: code ?? nomination.code ?? MANUAL_POSTER_SOURCE,
     syncedAt: new Date(),
   };
   await db.transaction(async (tx) => {
     await tx.insert(nominationPosters).values({ nominationId, ...values }).onConflictDoUpdate({ target: nominationPosters.nominationId, set: values });
+    const finalCode = code ? mergeCode(nomination.code, code) : null;
+    if (finalCode && finalCode !== nomination.code) await tx.update(nominations).set({ externalCode: finalCode }).where(eq(nominations.id, nominationId));
     await tx.insert(auditLogs).values({
       actorId: actor.id,
       action: "poster.uploaded",
       entityType: "nomination",
       entityId: nominationId,
-      metadata: { nominee: nomination.name, bytes: poster.length },
+      metadata: { nominee: nomination.name, bytes: poster.length, ...(code && { code }) },
       ip: meta.ip,
     });
   });
