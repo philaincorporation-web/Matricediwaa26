@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { apiError, apiUser, isSameOrigin, json } from "@/lib/api";
-import { ChatError, listMessages, markChatRead, MESSAGE_MAX, postMessage } from "@/lib/chat-service";
+import { ChatError, listMessages, markChatRead, MESSAGE_MAX, oldestMessageSeq, postMessage } from "@/lib/chat-service";
 import { db } from "@/lib/db";
 
 /** Messages après le curseur `after` (ou les derniers). `read=1` avance le curseur de lecture. */
@@ -15,7 +15,8 @@ export async function GET(request: Request) {
     if (params.get("read") === "1" && messages.length > 0) {
       await markChatRead(db, user, messages[messages.length - 1].seq);
     }
-    return json({ messages });
+    // oldestSeq : les écrans retirent les messages plus anciens (chat vidé par un Super Admin).
+    return json({ messages, oldestSeq: await oldestMessageSeq(db) });
   } catch (e) {
     if (e instanceof ChatError) return apiError(403, e.message);
     throw e;

@@ -39,6 +39,7 @@ export const AUDIT_ACTIONS: Record<string, { label: string; group: AuditGroup; s
   "referential.imported": { label: "Référentiel importé", group: "campagne" },
   "dossiers.imported": { label: "Dossiers de candidature importés", group: "campagne" },
   "posters.imported": { label: "Affiches officielles importées", group: "campagne" },
+  "chat.cleared": { label: "Chat vidé", group: "campagne" },
   "profile.avatar_updated": { label: "Photo de profil modifiée", group: "profil" },
   "profile.avatar_deleted": { label: "Photo de profil supprimée", group: "profil" },
   "results.quorum_changed": { label: "Quorum modifié", group: "resultats", sensitive: true },
@@ -117,6 +118,8 @@ export function describeDetails(action: string, metadata: unknown): string | nul
       return `${m.source ?? "source"} · ${m.categories ?? "?"} catégories · ${m.nominations ?? "?"} nominations · ${m.createdNominations ?? 0} créée(s)`;
     case "dossiers.imported":
       return `${m.family ?? ""} · ${m.imported ?? 0} dossier(s) · ${m.withoutDocuments ?? 0} sans pièce${num(m.unmatched) ? ` · ${m.unmatched} non rattaché(s)` : ""}`;
+    case "chat.cleared":
+      return `${m.deleted ?? 0} message(s) supprimé(s)`;
     case "posters.imported":
       return `${m.matched ?? 0} affiche(s) rattachée(s) sur ${m.published ?? "?"} publiée(s) · ${m.updated ?? 0} mise(s) à jour${num(m.withoutPoster) ? ` · ${m.withoutPoster} nomination(s) sans affiche` : ""}`;
     case "profile.avatar_updated":

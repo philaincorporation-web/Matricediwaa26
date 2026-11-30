@@ -2,12 +2,12 @@
  * Chat du jury — salon commun — sans dépendance à Next.js (testé sur PGlite).
  * Mêmes règles d'accès que le reste de l'application : session active et permission chat.use.
  */
-import { and, asc, count, desc, eq, gt, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, min, ne, sql } from "drizzle-orm";
 import { can } from "./auth/permissions";
-import { chatMessages, chatReads, chatRooms, users } from "./db/schema";
+import { auditLogs, chatMessages, chatReads, chatRooms, users } from "./db/schema";
 import type { AnyDb } from "./db/types";
 import { MESSAGE_MAX } from "./chat-guard";
-import type { Actor } from "./evaluation-service";
+import type { Actor, RequestMeta } from "./evaluation-service";
 
 export { looksLikeScore, MESSAGE_MAX } from "./chat-guard";
 
@@ -122,4 +122,32 @@ export async function unreadChatCount(db: AnyDb, actor: Actor): Promise<number> 
       ),
     );
   return row.n;
+}
+
+/**
+ * Plus petit numéro de message encore présent (null si le salon est vide). Les écrans ouverts retirent
+ * les messages plus anciens : c'est ainsi qu'un chat vidé se vide aussi chez tout le monde.
+ */
+export async function oldestMessageSeq(db: AnyDb): Promise<number | null> {
+  const room = await getGeneralRoom(db);
+  const [row] = await db.select({ seq: min(chatMessages.seq) }).from(chatMessages).where(eq(chatMessages.roomId, room.id));
+  return row?.seq ?? null;
+}
+
+/** Vide le chat (tous les messages). Réservé aux Super Admins ; l'opération est inscrite au journal. */
+export async function clearChat(db: AnyDb, actor: Actor, meta: RequestMeta) {
+  if (!can(actor.role, "chat.clear")) throw new ChatError("Seul un Super Admin peut vider le chat.");
+  const room = await getGeneralRoom(db);
+  return db.transaction(async (tx) => {
+    const deleted = await tx.delete(chatMessages).where(eq(chatMessages.roomId, room.id)).returning({ id: chatMessages.id });
+    await tx.insert(auditLogs).values({
+      actorId: actor.id,
+      action: "chat.cleared",
+      entityType: "chat_room",
+      entityId: room.id,
+      metadata: { deleted: deleted.length },
+      ip: meta.ip,
+    });
+    return { deleted: deleted.length };
+  });
 }

@@ -6,6 +6,7 @@ import { can } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/session";
 import { MESSAGE_MAX } from "@/lib/chat-service";
 import { ChatRoom } from "./chat-room";
+import { ClearChat } from "./clear-chat";
 
 export const metadata: Metadata = { title: "Chat du jury" };
 
@@ -26,6 +27,7 @@ async function Chat() {
         eyebrow="Collaboration"
         title="Chat du jury"
         description="Pour échanger entre membres du jury et avec l'organisation. Une seule règle : on n'y parle pas des notes."
+        actions={can(user.role, "chat.clear") ? <ClearChat /> : undefined}
       />
       <ChatRoom messageMax={MESSAGE_MAX} />
     </>

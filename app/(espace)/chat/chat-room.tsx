@@ -5,6 +5,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } f
 import { Avatar } from "@/components/avatar";
 import { OnlineList, usePresence } from "@/components/presence";
 import { looksLikeScore } from "@/lib/chat-guard";
+import { CHAT_CLEARED_EVENT } from "./clear-chat";
 
 type Message = {
   id: string;
@@ -30,6 +31,9 @@ export function ChatRoom({ messageMax }: { messageMax: number }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [newBelow, setNewBelow] = useState(0);
+  const [cleared, setCleared] = useState(false);
+  // Messages affichés, lus par la récupération périodique sans dépendre du rendu.
+  const messagesRef = useRef<Message[]>([]);
   const lastSeq = useRef(0);
   const listRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
@@ -40,9 +44,20 @@ export function ChatRoom({ messageMax }: { messageMax: number }) {
       const res = await fetch(`/api/chat?read=1${lastSeq.current ? `&after=${lastSeq.current}` : ""}`, { cache: "no-store" });
       if (res.status === 401) return setStatus("expired");
       if (!res.ok) throw new Error(String(res.status));
-      const data = (await res.json()) as { messages: Message[] };
+      const data = (await res.json()) as { messages: Message[]; oldestSeq: number | null };
       setStatus("ready");
+      // Messages supprimés entre-temps (chat vidé par un Super Admin) : on les retire de l'écran.
+      const oldest = data.oldestSeq;
+      const shown = messagesRef.current;
+      const kept = oldest === null ? [] : shown.filter((m) => m.seq >= oldest);
+      if (kept.length !== shown.length) {
+        messagesRef.current = kept;
+        setMessages(kept);
+        setCleared(true);
+        setNewBelow(0);
+      }
       if (data.messages.length === 0) return;
+      setCleared(false);
       lastSeq.current = data.messages[data.messages.length - 1].seq;
       setMessages((prev) => {
         const known = new Set(prev.map((m) => m.id));
@@ -69,9 +84,12 @@ export function ChatRoom({ messageMax }: { messageMax: number }) {
     const onVisibility = () => (document.visibilityState === "visible" ? start() : stop());
     if (document.visibilityState === "visible") start();
     document.addEventListener("visibilitychange", onVisibility);
+    const onCleared = () => void fetchMessages();
+    window.addEventListener(CHAT_CLEARED_EVENT, onCleared);
     return () => {
       stop();
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener(CHAT_CLEARED_EVENT, onCleared);
     };
   }, [fetchMessages]);
 
@@ -79,6 +97,10 @@ export function ChatRoom({ messageMax }: { messageMax: number }) {
   useEffect(() => () => {
     if (readSomething.current) router.refresh();
   }, [router]);
+
+  useLayoutEffect(() => {
+    messagesRef.current = messages;
+  }, [messages]);
 
   useLayoutEffect(() => {
     const el = listRef.current;
@@ -158,8 +180,10 @@ export function ChatRoom({ messageMax }: { messageMax: number }) {
                     <span key={i} className="size-2.5 rounded-full bg-gold-soft" />
                   ))}
                 </div>
-                <p className="font-semibold">Aucun message pour l&apos;instant</p>
-                <p className="mt-1 text-sm text-muted">Lancez la conversation avec le jury.</p>
+                <p className="font-semibold">{cleared ? "Le chat a été vidé" : "Aucun message pour l’instant"}</p>
+                <p className="mt-1 text-sm text-muted">
+                  {cleared ? "Les anciens messages ont été supprimés par l’organisation." : "Lancez la conversation avec le jury."}
+                </p>
               </div>
             </div>
           )}

@@ -4,7 +4,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, describe, expect, it } from "vitest";
 import { deleteAvatar, getAvatar, saveAvatar, sniffImage } from "@/lib/avatar-service";
-import { ChatError, listMessages, looksLikeScore, markChatRead, postMessage, unreadChatCount } from "@/lib/chat-service";
+import { ChatError, clearChat, listMessages, looksLikeScore, markChatRead, oldestMessageSeq, postMessage, unreadChatCount } from "@/lib/chat-service";
 import * as schema from "@/lib/db/schema";
 import type { Actor } from "@/lib/evaluation-service";
 import { clearPresence, heartbeat, listOnline, PRESENCE_TTL_MS } from "@/lib/presence-service";
@@ -144,5 +144,35 @@ describe("photo de profil", () => {
     await deleteAvatar(db, a, meta);
     expect(await getAvatar(db, a.id)).toBeNull();
     expect((await listOnline(db, b)).find((m) => m.id === a.id)?.avatarUrl).toBeNull();
+  });
+});
+
+describe("vider le chat", () => {
+  it("est réservé aux Super Admins", async () => {
+    const president = await makeUser("jury_president", "pres@example.org");
+    await expect(clearChat(db, president, meta)).rejects.toBeInstanceOf(ChatError);
+    await expect(clearChat(db, b, meta)).rejects.toBeInstanceOf(ChatError);
+    await expect(clearChat(db, a, meta)).rejects.toBeInstanceOf(ChatError);
+  });
+
+  it("supprime tous les messages, l'inscrit au journal, et le chat repart normalement", async () => {
+    const sa = await makeUser("super_admin", "sa@example.org");
+    await postMessage(db, a, "Message à effacer");
+    expect(await oldestMessageSeq(db)).not.toBeNull();
+    const before = (await listMessages(db, a)).length;
+
+    const r = await clearChat(db, sa, meta);
+    expect(r.deleted).toBe(before);
+    expect(await listMessages(db, a)).toEqual([]);
+    // Les écrans ouverts apprennent qu'il ne reste plus rien et se vident.
+    expect(await oldestMessageSeq(db)).toBeNull();
+    expect(await unreadChatCount(db, b)).toBe(0);
+
+    const [log] = await db.select().from(schema.auditLogs).where(eq(schema.auditLogs.action, "chat.cleared"));
+    expect(log).toMatchObject({ actorId: sa.id, metadata: { deleted: before } });
+
+    const m = await postMessage(db, b, "On repart de zéro");
+    expect(await oldestMessageSeq(db)).toBe(m.seq);
+    expect((await listMessages(db, a)).map((x) => x.body)).toEqual(["On repart de zéro"]);
   });
 });

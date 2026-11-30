@@ -26,6 +26,8 @@ export const PERMISSIONS = {
   "progress.viewAggregated": EVERYONE,
   "presence.view": EVERYONE,
   "chat.use": EVERYONE,
+  /** Vider le chat (tous les messages) : Super Admin uniquement. */
+  "chat.clear": ["super_admin"],
   "campaign.manage": DIRECTION,
   "audit.view": DIRECTION,
   "results.view": DIRECTION,
