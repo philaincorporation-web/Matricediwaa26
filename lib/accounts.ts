@@ -166,7 +166,8 @@ export async function setAccountStatus(
   await db.transaction(async (tx) => {
     const [target] = await tx.select().from(users).where(eq(users.id, userId)).for("update");
     if (!target) throw new AccountError("Compte introuvable.");
-    if (target.status === "revoked") throw new AccountError("Un compte révoqué ne peut plus être modifié.");
+    // Un compte révoqué ne peut qu'être réactivé.
+    if (target.status === "revoked" && status !== "active") throw new AccountError("Ce compte est déjà révoqué.");
     if (target.role === "super_admin" && !can(actor.role, "roles.grantSuperAdmin")) {
       throw new AccountError("Seul un Super Admin peut modifier le compte d'un Super Admin.");
     }
@@ -176,9 +177,11 @@ export async function setAccountStatus(
     if (target.role === "super_admin" && status !== "active") {
       await assertAnotherActiveSuperAdmin(tx, userId);
     }
-    await tx.update(users).set({ status }).where(eq(users.id, userId));
+    // Réactivation d'un compte révoqué avant d'avoir été activé : il redevient « invité » (nouveau lien à envoyer).
+    const next = status === "active" && target.status === "revoked" && !target.passwordHash ? "invited" : status;
+    await tx.update(users).set({ status: next }).where(eq(users.id, userId));
     await audit(
-      { actorId: actor.id, action: `account.${status}`, entityType: "user", entityId: userId, metadata: { from: target.status } },
+      { actorId: actor.id, action: `account.${status}`, entityType: "user", entityId: userId, metadata: { from: target.status, to: next } },
       tx,
     );
   });

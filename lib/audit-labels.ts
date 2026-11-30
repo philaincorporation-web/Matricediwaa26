@@ -100,6 +100,8 @@ export function describeDetails(action: string, metadata: unknown): string | nul
     case "account.role_changed":
       return `${ROLE[str(m.from) ?? ""] ?? m.from} → ${ROLE[str(m.to) ?? ""] ?? m.to}`;
     case "account.active":
+      if (m.from === "revoked" && m.to === "invited") return "Compte révoqué avant activation : un nouveau lien est à envoyer";
+      return str(m.from) ? `Statut précédent : ${ACCOUNT[m.from as string] ?? m.from}` : null;
     case "account.suspended":
     case "account.revoked":
       return str(m.from) ? `Statut précédent : ${ACCOUNT[m.from as string] ?? m.from}` : null;

@@ -70,7 +70,7 @@ async function Members() {
                 </div>
                 <span className="pill bg-ground text-ink">{ROLE_LABELS[m.role]}</span>
                 <span className={`pill ${status.className}`}>{status.label}</span>
-                {m.id !== actor.id && m.status !== "revoked" && (m.role !== "super_admin" || can(actor.role, "roles.grantSuperAdmin")) && (
+                {m.id !== actor.id && (m.role !== "super_admin" || can(actor.role, "roles.grantSuperAdmin")) && (
                   <MemberActions
                     userId={m.id}
                     name={m.name}

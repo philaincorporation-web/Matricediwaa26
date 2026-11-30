@@ -15,7 +15,9 @@ export function CreateMemberForm({ canGrantSuperAdmin }: { canGrantSuperAdmin: b
   return (
     <form action={action} className="mt-4 space-y-4">
       <FormAlert message={state?.error} />
-      {state?.activationLink && <ActivationLink name={state.createdName} link={state.activationLink} />}
+      {state?.activationLink && (
+        <ActivationLink name={state.createdName} link={state.activationLink} />
+      )}
 
       <div>
         <label htmlFor="m-name" className="mb-1.5 block text-sm font-semibold">
@@ -28,7 +30,14 @@ export function CreateMemberForm({ canGrantSuperAdmin }: { canGrantSuperAdmin: b
         <label htmlFor="m-email" className="mb-1.5 block text-sm font-semibold">
           Adresse e-mail
         </label>
-        <input id="m-email" name="email" type="email" required className="field" autoComplete="off" />
+        <input
+          id="m-email"
+          name="email"
+          type="email"
+          required
+          className="field"
+          autoComplete="off"
+        />
         <FieldError messages={state?.fieldErrors?.email} />
       </div>
       <div>
@@ -51,22 +60,30 @@ export function CreateMemberForm({ canGrantSuperAdmin }: { canGrantSuperAdmin: b
         <FieldError messages={state?.fieldErrors?.role} />
       </div>
       {VOTING.includes(role) && (
-        <label className="flex items-start gap-3 rounded-xl bg-ground p-3 text-sm">
-          <input type="checkbox" name="assignAll" defaultChecked className="mt-0.5 size-4 accent-ink" />
+        <label className="bg-ground flex items-start gap-3 rounded-xl p-3 text-sm">
+          <input
+            type="checkbox"
+            name="assignAll"
+            defaultChecked
+            className="accent-ink mt-0.5 size-4"
+          />
           <span>
             Affecter à toutes les catégories
-            <span className="block text-xs text-muted">Décochez si les affectations seront faites par catégorie.</span>
+            <span className="text-muted block text-xs">
+              Décochez si les affectations seront faites par catégorie.
+            </span>
           </span>
         </label>
       )}
       {(role === "jury_president" || role === "jury_honorary_president") && (
-        <p className="rounded-xl bg-champagne px-3 py-2 text-xs">
-          Vote comme les autres jurés et peut tout gérer comme un Super Admin (comptes, campagne, suivi, dépouillement,
-          journal), sauf remettre les votes à zéro et gérer les comptes Super Admin.
+        <p className="bg-champagne rounded-xl px-3 py-2 text-xs">
+          Vote comme les autres jurés et peut tout gérer comme un Super Admin (comptes, campagne,
+          suivi, dépouillement, journal), sauf remettre les votes à zéro et gérer les comptes Super
+          Admin.
         </p>
       )}
       {role === "super_admin" && (
-        <p className="rounded-xl bg-champagne px-3 py-2 text-xs">
+        <p className="bg-champagne rounded-xl px-3 py-2 text-xs">
           Un Super Admin peut tout gérer, y compris nommer d&apos;autres Super Admins.
         </p>
       )}
@@ -80,15 +97,21 @@ export function CreateMemberForm({ canGrantSuperAdmin }: { canGrantSuperAdmin: b
 function ActivationLink({ name, link }: { name?: string; link: string }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="space-y-2 rounded-xl bg-success/10 p-3 text-sm">
-      <p className="font-semibold text-success">
+    <div className="bg-success/10 space-y-2 rounded-xl p-3 text-sm">
+      <p className="text-success font-semibold">
         {name ? `Compte créé pour ${name}.` : "Nouveau lien généré."}
       </p>
-      <p className="text-xs text-ink">
-        Envoyez ce lien à la personne par un moyen sûr. Il est valable 72 heures et ne s&apos;affichera plus.
+      <p className="text-ink text-xs">
+        Envoyez ce lien à la personne par un moyen sûr. Il est valable 72 heures et ne
+        s&apos;affichera plus.
       </p>
       <div className="flex gap-2">
-        <input readOnly value={link} className="field !bg-card !py-2 font-mono text-xs" onFocus={(e) => e.target.select()} />
+        <input
+          readOnly
+          value={link}
+          className="field !bg-card !py-2 font-mono text-xs"
+          onFocus={(e) => e.target.select()}
+        />
         <button
           type="button"
           className="btn btn-gold shrink-0 !px-3 !py-2"
@@ -128,7 +151,12 @@ export function MemberActions({
       <form action={action} className="flex flex-wrap items-center gap-1.5">
         <input type="hidden" name="userId" value={userId} />
         {status === "invited" && (
-          <button name="intent" value="link" disabled={pending} className="btn btn-ghost !px-3 !py-1.5 text-xs">
+          <button
+            name="intent"
+            value="link"
+            disabled={pending}
+            className="btn btn-ghost !px-3 !py-1.5 text-xs"
+          >
             Nouveau lien
           </button>
         )}
@@ -143,43 +171,63 @@ export function MemberActions({
             Suspendre
           </button>
         )}
-        {status === "suspended" && (
-          <button name="intent" value="reactivate" disabled={pending} className="btn btn-ghost !px-3 !py-1.5 text-xs">
+        {(status === "suspended" || status === "revoked") && (
+          <button
+            name="intent"
+            value="reactivate"
+            disabled={pending}
+            onClick={
+              status === "revoked"
+                ? confirmThen(
+                    `Réactiver le compte de ${name} ? La personne pourra de nouveau se connecter.`
+                  )
+                : undefined
+            }
+            className="btn btn-ghost !px-3 !py-1.5 text-xs"
+          >
             Réactiver
           </button>
         )}
-        <select
-          name="role"
-          defaultValue={role}
-          aria-label={`Rôle de ${name}`}
-          className="rounded-full bg-ground px-3 py-1.5 text-xs font-semibold"
-        >
-          <option value="juror">Jury</option>
-          <option value="jury_president">Présidente</option>
-          <option value="jury_honorary_president">Présidente honoraire</option>
-          <option value="admin">Admin</option>
-          {canGrantSuperAdmin && <option value="super_admin">Super Admin</option>}
-        </select>
-        <button
-          name="intent"
-          value="role"
-          disabled={pending}
-          onClick={confirmThen(`Modifier le rôle de ${name} ? La personne devra se reconnecter.`)}
-          className="btn btn-ghost !px-3 !py-1.5 text-xs"
-        >
-          Appliquer
-        </button>
-        <button
-          name="intent"
-          value="revoke"
-          disabled={pending}
-          onClick={confirmThen(`Révoquer définitivement le compte de ${name} ? Cette action est irréversible.`)}
-          className="btn !px-3 !py-1.5 text-xs text-danger hover:bg-danger/10"
-        >
-          Révoquer
-        </button>
+        {status !== "revoked" && (
+          <>
+            <select
+              name="role"
+              defaultValue={role}
+              aria-label={`Rôle de ${name}`}
+              className="bg-ground rounded-full px-3 py-1.5 text-xs font-semibold"
+            >
+              <option value="juror">Jury</option>
+              <option value="jury_president">Présidente</option>
+              <option value="jury_honorary_president">Présidente honoraire</option>
+              <option value="admin">Admin</option>
+              {canGrantSuperAdmin && <option value="super_admin">Super Admin</option>}
+            </select>
+            <button
+              name="intent"
+              value="role"
+              disabled={pending}
+              onClick={confirmThen(
+                `Modifier le rôle de ${name} ? La personne devra se reconnecter.`
+              )}
+              className="btn btn-ghost !px-3 !py-1.5 text-xs"
+            >
+              Appliquer
+            </button>
+            <button
+              name="intent"
+              value="revoke"
+              disabled={pending}
+              onClick={confirmThen(
+                `Révoquer le compte de ${name} ? La personne ne pourra plus se connecter. Vous pourrez le réactiver plus tard.`
+              )}
+              className="btn text-danger hover:bg-danger/10 !px-3 !py-1.5 text-xs"
+            >
+              Révoquer
+            </button>
+          </>
+        )}
       </form>
-      {state?.error && <p className="text-xs font-medium text-danger">{state.error}</p>}
+      {state?.error && <p className="text-danger text-xs font-medium">{state.error}</p>}
       {state?.activationLink && <ActivationLink link={state.activationLink} />}
     </div>
   );

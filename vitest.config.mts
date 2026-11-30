@@ -8,5 +8,7 @@ export default defineConfig({
   test: {
     include: ["tests/**/*.test.ts"],
     environment: "node",
+    // Chaque fichier lance sa propre base PGlite en mémoire : au-delà de 4 en parallèle, la mémoire sature.
+    maxWorkers: 4,
   },
 });
