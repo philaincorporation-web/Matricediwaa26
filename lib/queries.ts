@@ -315,6 +315,8 @@ export async function listMembers() {
       assignedCategories: sql<number>`(select count(*) from ${juryAssignments} ja where ja.user_id = ${users.id})`.mapWith(Number),
     })
     .from(users)
+    // Les comptes supprimés (conservés pour l'historique) n'apparaissent plus.
+    .where(sql`${users.email} not like ${"%@compte-supprime.invalid"}`)
     .orderBy(asc(users.role), asc(users.name));
 }
 

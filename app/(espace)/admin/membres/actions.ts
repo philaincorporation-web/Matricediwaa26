@@ -3,14 +3,7 @@
 import { eq } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
-import {
-  AccountError,
-  changeRole,
-  createAccount,
-  newAccountSchema,
-  regenerateActivationLink,
-  setAccountStatus,
-} from "@/lib/accounts";
+import { AccountError, changeRole, createAccount, deleteAccount, newAccountSchema, regenerateActivationLink, setAccountStatus } from "@/lib/accounts";
 import { audit } from "@/lib/audit";
 import { isVotingRole } from "@/lib/auth/permissions";
 import { requirePermission } from "@/lib/auth/session";
@@ -61,7 +54,7 @@ export async function createMember(_prev: MemberFormState, formData: FormData): 
   }
 }
 
-export type RowActionState = { error?: string; activationLink?: string } | undefined;
+export type RowActionState = { error?: string; activationLink?: string; deleted?: string } | undefined;
 
 const idSchema = z.uuid();
 
@@ -82,6 +75,11 @@ export async function memberAction(_prev: RowActionState, formData: FormData): P
       case "revoke":
         await setAccountStatus(actor, userId.data, "revoked");
         break;
+      case "delete": {
+        const r = await deleteAccount(actor, userId.data);
+        refresh();
+        return { deleted: r.name };
+      }
       case "link":
         refresh();
         return { activationLink: await regenerateActivationLink(actor, userId.data) };

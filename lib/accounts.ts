@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, gt, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { audit } from "@/lib/audit";
@@ -9,7 +9,22 @@ import { revokeAllSessions, type SessionUser } from "@/lib/auth/session";
 import { generateToken, hashToken } from "@/lib/auth/tokens";
 import { can } from "@/lib/auth/permissions";
 import { db, type Tx } from "@/lib/db";
-import { accountTokens, users, userRole, type AccountStatus, type UserRole } from "@/lib/db/schema";
+import {
+  accountTokens,
+  chatReads,
+  dossierViews,
+  evaluations,
+  juryAssignments,
+  juryRecusals,
+  notifications,
+  presence,
+  pushSubscriptions,
+  userAvatars,
+  users,
+  userRole,
+  type AccountStatus,
+  type UserRole,
+} from "@/lib/db/schema";
 
 export class AccountError extends Error {}
 
@@ -209,4 +224,74 @@ export async function changeRole(actor: SessionUser, userId: string, role: UserR
   });
   // Les droits changent : on force une reconnexion.
   await revokeAllSessions(userId);
+}
+
+/** Adresse attribuée à un compte supprimé dont l'historique doit rester (journal, messages). */
+export const DELETED_EMAIL_DOMAIN = "compte-supprime.invalid";
+export const DELETED_ACCOUNT_NAME = "Compte supprimé";
+
+/** Compte encore référencé : clé étrangère (23503) ou règle « restrict » (23001, ex. journal d'activité). */
+const isForeignKeyViolation = (e: unknown): boolean => {
+  const err = e as { code?: string; cause?: unknown } | null;
+  return err?.code === "23503" || err?.code === "23001" || (err?.cause ? isForeignKeyViolation(err.cause) : false);
+};
+
+/**
+ * Supprime un compte. Refusé si la personne a déjà soumis des évaluations (elles font partie des résultats :
+ * il faut alors révoquer le compte). Sans aucun historique, le compte est effacé ; sinon ses données personnelles
+ * sont effacées et le compte est fermé définitivement, pour que le journal et les messages restent cohérents.
+ */
+export async function deleteAccount(actor: SessionUser, userId: string) {
+  assertCanManage(actor);
+  if (userId === actor.id) throw new AccountError("Vous ne pouvez pas supprimer votre propre compte.");
+
+  const result = await db.transaction(async (tx) => {
+    const [target] = await tx.select().from(users).where(eq(users.id, userId)).for("update");
+    if (!target || target.email.endsWith(`@${DELETED_EMAIL_DOMAIN}`)) throw new AccountError("Compte introuvable.");
+    if (target.role === "super_admin") {
+      if (!can(actor.role, "roles.grantSuperAdmin")) throw new AccountError("Seul un Super Admin peut supprimer le compte d'un Super Admin.");
+      await assertAnotherActiveSuperAdmin(tx, userId);
+    }
+    const [votes] = await tx
+      .select({ n: sql<number>`count(*)`.mapWith(Number) })
+      .from(evaluations)
+      .where(and(eq(evaluations.jurorId, userId), inArray(evaluations.status, ["submitted", "resubmitted", "reopened"])));
+    if (votes.n > 0) {
+      throw new AccountError(
+        `${target.name} a déjà soumis ${votes.n} évaluation${votes.n > 1 ? "s" : ""} : elles comptent dans les résultats. Révoquez plutôt le compte.`,
+      );
+    }
+
+    // Tout ce qui ne concerne que cette personne disparaît (brouillons, affectations, appareils, notifications…).
+    await tx.delete(evaluations).where(eq(evaluations.jurorId, userId));
+    for (const table of [juryAssignments, juryRecusals, notifications, pushSubscriptions, presence, chatReads, dossierViews, userAvatars]) {
+      await tx.delete(table).where(eq(table.userId, userId));
+    }
+    await tx.delete(accountTokens).where(eq(accountTokens.userId, userId));
+
+    // Effacement complet si rien d'autre ne la référence ; sinon, anonymisation.
+    let mode: "deleted" | "anonymized" = "deleted";
+    try {
+      await tx.transaction(async (sp) => {
+        await sp.delete(users).where(eq(users.id, userId));
+      });
+    } catch (e) {
+      if (!isForeignKeyViolation(e)) throw e;
+      mode = "anonymized";
+      await tx
+        .update(users)
+        .set({
+          name: DELETED_ACCOUNT_NAME,
+          email: `${userId}@${DELETED_EMAIL_DOMAIN}`,
+          passwordHash: null,
+          avatarUrl: null,
+          status: "revoked",
+        })
+        .where(eq(users.id, userId));
+    }
+    await audit({ actorId: actor.id, action: "account.deleted", entityType: "user", entityId: userId, metadata: { mode, role: target.role } }, tx);
+    return { mode, name: target.name };
+  });
+  await revokeAllSessions(userId);
+  return result;
 }

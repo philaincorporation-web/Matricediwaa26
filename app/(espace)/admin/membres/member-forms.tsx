@@ -227,6 +227,24 @@ export function MemberActions({
           </>
         )}
       </form>
+      <form action={action}>
+        <input type="hidden" name="userId" value={userId} />
+        <button
+          name="intent"
+          value="delete"
+          disabled={pending}
+          onClick={confirmThen(
+            `Supprimer le compte de ${name} ?
+
+Ses brouillons, affectations et notifications seront effacés. Si la personne a déjà agi dans l'application (journal, messages), ses données personnelles sont effacées et le compte est fermé définitivement.
+
+Impossible si elle a déjà soumis des évaluations : révoquez plutôt le compte.`,
+          )}
+          className="text-xs font-semibold text-danger hover:underline"
+        >
+          Supprimer le compte
+        </button>
+      </form>
       {state?.error && <p className="text-danger text-xs font-medium">{state.error}</p>}
       {state?.activationLink && <ActivationLink link={state.activationLink} />}
     </div>

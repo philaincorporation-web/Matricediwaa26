@@ -26,6 +26,7 @@ export const AUDIT_ACTIONS: Record<string, { label: string; group: AuditGroup; s
   "account.active": { label: "Compte réactivé", group: "comptes", sensitive: true },
   "account.suspended": { label: "Compte suspendu", group: "comptes", sensitive: true },
   "account.revoked": { label: "Compte révoqué", group: "comptes", sensitive: true },
+  "account.deleted": { label: "Compte supprimé", group: "comptes", sensitive: true },
   "account.role_changed": { label: "Rôle modifié", group: "comptes", sensitive: true },
   "evaluation.submitted": { label: "Évaluation soumise", group: "evaluations" },
   "evaluation.resubmitted": { label: "Évaluation corrigée et resoumise", group: "evaluations" },
@@ -102,6 +103,8 @@ export function describeDetails(action: string, metadata: unknown): string | nul
     case "account.active":
       if (m.from === "revoked" && m.to === "invited") return "Compte révoqué avant activation : un nouveau lien est à envoyer";
       return str(m.from) ? `Statut précédent : ${ACCOUNT[m.from as string] ?? m.from}` : null;
+    case "account.deleted":
+      return m.mode === "anonymized" ? "Données personnelles effacées, historique conservé" : "Compte effacé";
     case "account.suspended":
     case "account.revoked":
       return str(m.from) ? `Statut précédent : ${ACCOUNT[m.from as string] ?? m.from}` : null;

@@ -20,7 +20,8 @@ vi.mock("@/lib/db", async () => {
 vi.mock("@/lib/request-meta", () => ({ getRequestMeta: async () => ({ ip: null }) }));
 vi.mock("@/lib/auth/session", () => ({ revokeAllSessions: async (id: string) => void revoked.push(id) }));
 
-const { AccountError, setAccountStatus } = await import("@/lib/accounts");
+const { AccountError, DELETED_EMAIL_DOMAIN, deleteAccount, setAccountStatus } = await import("@/lib/accounts");
+const { importReferential } = await import("@/lib/referential");
 const db = (await import("@/lib/db")).db as unknown as import("drizzle-orm/pglite").PgliteDatabase<typeof schema>;
 const { auditLogs, users } = schema;
 
@@ -74,5 +75,53 @@ describe("réactivation d'un compte révoqué", () => {
     await expect(setAccountStatus(president, other.id, "active")).rejects.toThrow(/Super Admin/);
     await setAccountStatus(sa, other.id, "active");
     expect(await statusOf(other.id)).toBe("active");
+  });
+});
+
+describe("suppression d'un compte", () => {
+  it("efface entièrement un compte sans historique, avec ses brouillons et ses affectations", async () => {
+    await importReferential(db);
+    const [c] = await db.select().from(schema.categories).limit(1);
+    const [nom] = await db.select().from(schema.nominations).where(eq(schema.nominations.categoryId, c.id)).limit(1);
+    const [campaign] = await db.select().from(schema.campaigns);
+    const ghost = await makeUser("juror", "erreur@example.org", "invited", false);
+    await db.insert(schema.juryAssignments).values({ userId: ghost.id, categoryId: c.id });
+    await db.insert(schema.evaluations).values({ campaignId: campaign.id, nominationId: nom.id, jurorId: ghost.id, status: "draft" });
+
+    expect(await deleteAccount(sa, ghost.id)).toMatchObject({ mode: "deleted", name: "erreur" });
+    expect(await db.select().from(users).where(eq(users.id, ghost.id))).toEqual([]);
+    expect(await db.select().from(schema.evaluations).where(eq(schema.evaluations.jurorId, ghost.id))).toEqual([]);
+    const [log] = await db.select().from(auditLogs).where(eq(auditLogs.action, "account.deleted"));
+    expect(log).toMatchObject({ actorId: sa.id, entityId: ghost.id, metadata: { mode: "deleted", role: "juror" } });
+  });
+
+  it("efface les données personnelles d'un compte qui a un historique, et libère son adresse", async () => {
+    const actorUser = await makeUser("admin", "ancien@example.org", "active");
+    await db.insert(auditLogs).values({ actorId: actorUser.id, action: "auth.login", entityType: "user", entityId: actorUser.id });
+
+    expect((await deleteAccount(president, actorUser.id)).mode).toBe("anonymized");
+    const [after] = await db.select().from(users).where(eq(users.id, actorUser.id));
+    expect(after).toMatchObject({ name: "Compte supprimé", status: "revoked", passwordHash: null, email: actorUser.id + "@" + DELETED_EMAIL_DOMAIN });
+    // L'adresse peut resservir pour un nouveau compte.
+    await expect(makeUser("juror", "ancien@example.org", "invited", false)).resolves.toBeTruthy();
+    await expect(deleteAccount(sa, actorUser.id)).rejects.toThrow(/introuvable/);
+  });
+
+  it("refuse si la personne a déjà voté, ou s'il s'agit de son propre compte", async () => {
+    const [nom] = await db.select().from(schema.nominations).limit(1);
+    const [campaign] = await db.select().from(schema.campaigns);
+    const voter = await makeUser("juror", "votant@example.org", "active");
+    await db.insert(schema.evaluations).values({ campaignId: campaign.id, nominationId: nom.id, jurorId: voter.id, status: "submitted", totalScore: 70, submittedAt: new Date() });
+    await expect(deleteAccount(sa, voter.id)).rejects.toThrow(/Révoquez plutôt/);
+    await expect(deleteAccount(sa, sa.id)).rejects.toThrow(/propre compte/);
+  });
+
+  it("protège les Super Admins : réservé aux Super Admins, jamais le dernier", async () => {
+    const other = await makeUser("super_admin", "sa3@example.org", "active");
+    await expect(deleteAccount(president, other.id)).rejects.toThrow(/Super Admin/);
+    await db.update(users).set({ status: "suspended" }).where(eq(users.role, "super_admin"));
+    await db.update(users).set({ status: "active" }).where(eq(users.id, other.id));
+    // « other » est le seul Super Admin actif restant : le supprimer est refusé.
+    await expect(deleteAccount(sa, other.id)).rejects.toThrow(/dernier Super Admin/);
   });
 });
