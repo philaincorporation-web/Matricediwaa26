@@ -32,7 +32,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="fr" className={`${montserrat.variable} h-full antialiased`}>
-      <body className="dot-field min-h-full">
+      <body className="page-ground min-h-full">
         {children}
         <ServiceWorkerRegistrar />
       </body>

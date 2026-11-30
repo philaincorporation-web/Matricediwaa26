@@ -10,8 +10,7 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
           className="absolute inset-0 opacity-40"
           style={{
             backgroundImage:
-              "radial-gradient(40rem 24rem at 20% 110%, rgb(214 175 98 / .35), transparent 70%), radial-gradient(rgb(214 175 98 / .22) 1px, transparent 1.3px)",
-            backgroundSize: "auto, 20px 20px",
+              "radial-gradient(40rem 24rem at 20% 110%, rgb(214 175 98 / .35), transparent 70%)",
           }}
         />
         <div className="relative">
