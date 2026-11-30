@@ -64,6 +64,13 @@
       "when": 1796015058445,
       "tag": "0008_nomination_withdrawal",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796016947938,
+      "tag": "0009_manual_documents",
+      "breakpoints": true
     }
   ]
 }

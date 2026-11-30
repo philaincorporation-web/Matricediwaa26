@@ -224,10 +224,21 @@ describe("import", () => {
 
   it("est re-jouable : un fichier retiré du Drive disparaît, rien n'est dupliqué", async () => {
     FOLDERS.PORBLA000001 = listing("PORTFOLIO-RUFINO", []);
+    // Une pièce ajoutée à la main par la direction n'est pas concernée par le Drive.
+    const [blandine] = await db
+      .select({ id: nominations.id })
+      .from(nominations)
+      .innerJoin(nominees, eq(nominees.id, nominations.nomineeId))
+      .where(eq(nominees.displayName, "Blandine RUFINO"));
+    await db
+      .insert(nominationDocuments)
+      .values({ nominationId: blandine.id, kind: "other", name: "Ajout manuel", source: "link", url: "https://exemple.test/piece", position: 99 });
     const r = await importDossiersFromDrive(db, fakeFetch, "FAMILY0000001");
     expect(r.imported).toBe(2);
     const all = await db.select().from(nominationDocuments);
-    expect(all.map((d) => d.driveFileId).sort()).toEqual(["FILECVBLA001", "FILEPHBLA001"]);
+    expect(all.filter((d) => d.source === "drive").map((d) => d.driveFileId).sort()).toEqual(["FILECVBLA001", "FILEPHBLA001"]);
+    expect(all.filter((d) => d.source === "link").map((d) => d.name)).toEqual(["Ajout manuel"]);
+    await db.delete(nominationDocuments).where(eq(nominationDocuments.source, "link"));
     expect(await db.select().from(nominationDossiers)).toHaveLength(2);
   });
 

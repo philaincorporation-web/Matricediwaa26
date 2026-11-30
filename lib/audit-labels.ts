@@ -45,6 +45,8 @@ export const AUDIT_ACTIONS: Record<string, { label: string; group: AuditGroup; s
   "nomination.restored": { label: "Nomination rétablie", group: "campagne" },
   "nomination.created": { label: "Nomination ajoutée", group: "campagne", sensitive: true },
   "poster.uploaded": { label: "Affiche envoyée", group: "campagne" },
+  "document.added": { label: "Pièce justificative ajoutée", group: "campagne" },
+  "document.removed": { label: "Pièce justificative supprimée", group: "campagne" },
   "poster.removed": { label: "Affiche retirée", group: "campagne" },
   "profile.avatar_updated": { label: "Photo de profil modifiée", group: "profil" },
   "profile.avatar_deleted": { label: "Photo de profil supprimée", group: "profil" },
@@ -128,6 +130,10 @@ export function describeDetails(action: string, metadata: unknown): string | nul
       return m.from ? `${m.from} → ${m.to}` : null;
     case "nomination.withdrawn":
       return `${m.nominee ?? "?"} · catégorie ${String(m.category ?? "?").padStart(2, "0")} · motif : ${m.reason ?? "—"}`;
+    case "document.added":
+      return `${m.nominee ?? "?"} · « ${m.name ?? "?"} » (${m.kind ?? "?"}${m.host ? ` · ${m.host}` : ""})`;
+    case "document.removed":
+      return m.name ? `« ${m.name} »` : null;
     case "poster.uploaded":
       return `${m.nominee ?? "?"}${num(m.bytes) !== null ? ` · ${Math.round((m.bytes as number) / 1024)} Ko` : ""}`;
     case "nomination.created":

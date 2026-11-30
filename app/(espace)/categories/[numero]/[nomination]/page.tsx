@@ -12,6 +12,7 @@ import { accessMessage, COMMENT_MAX, loadEvaluationContext } from "@/lib/evaluat
 import { ownRecusal, RECUSAL_REASON_MAX, RECUSAL_REASON_MIN } from "@/lib/recusal-service";
 import { consultationSummary, getDossier } from "@/lib/dossier-service";
 import { posterUrls } from "@/lib/poster-service";
+import { DocumentManager } from "./document-manager";
 import { DossierPanel } from "./dossier-panel";
 import { EvaluationForm } from "./evaluation-form";
 import { NomineeAdminPanel } from "./nominee-admin-panel";
@@ -194,6 +195,12 @@ async function Evaluation({ params }: { params: Params }) {
 
         <div className="min-w-0 space-y-6">
         <DossierPanel nominationId={ctx.nominationId} dossier={dossier} />
+        {can(user.role, "nominations.manage") && (
+          <DocumentManager
+            nominationId={ctx.nominationId}
+            documents={(dossier?.documents ?? []).flatMap((d) => (d.source === "drive" ? [] : [{ id: d.id, name: d.name, kind: d.kind, source: d.source }]))}
+          />
+        )}
         <EvaluationForm
           consultation={consultation}
           key={`${ctx.nominationId}-${ctx.evaluation?.status ?? "none"}`}

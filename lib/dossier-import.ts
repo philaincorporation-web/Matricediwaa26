@@ -147,6 +147,8 @@ export async function importDossiersFromDrive(db: AnyDb, fetcher: Fetcher, famil
           .where(
             and(
               eq(nominationDocuments.nominationId, nomination.id),
+              // Seules les pièces venues du Drive suivent le Drive : celles ajoutées à la main restent.
+              eq(nominationDocuments.source, "drive"),
               keepIds.length ? notInArray(nominationDocuments.driveFileId, keepIds) : undefined,
             ),
           );

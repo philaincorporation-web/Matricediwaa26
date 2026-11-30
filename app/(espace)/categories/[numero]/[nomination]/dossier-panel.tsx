@@ -134,7 +134,7 @@ export function DossierPanel({ nominationId, dossier }: { nominationId: string; 
             Fiche technique complète ↗{dossier.ficheOpened && <span className="text-success">✓</span>}
           </a>
         )}
-        <p className="text-xs text-muted">Dossier mis à jour le {dateFormat.format(dossier.syncedAt)}.</p>
+        {dossier.syncedAt && <p className="text-xs text-muted">Dossier mis à jour le {dateFormat.format(dossier.syncedAt)}.</p>}
       </div>
 
       {dossier.sources.length > 0 && (

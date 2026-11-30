@@ -356,10 +356,39 @@ export const nominationDocuments = pgTable(
       .references(() => nominations.id, { onDelete: "cascade" }),
     kind: documentKind("kind").notNull(),
     name: text("name").notNull(),
-    driveFileId: text("drive_file_id").notNull(),
+    /** Origine : « drive » (import du Drive), « link » (lien ajouté à la main), « upload » (fichier envoyé). */
+    source: text("source").notNull().default("drive"),
+    /** Fichier du Drive (source « drive »). */
+    driveFileId: text("drive_file_id"),
+    /** Adresse (source « link »), toujours en HTTPS. */
+    url: text("url"),
     position: smallint("position").notNull(),
+    addedBy: uuid("added_by").references(() => users.id, { onDelete: "restrict" }),
+    createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("nomination_documents_unique").on(t.nominationId, t.driveFileId)],
+  (t) => [
+    uniqueIndex("nomination_documents_unique").on(t.nominationId, t.driveFileId),
+    check(
+      "nomination_documents_source",
+      sql`(${t.source} = 'drive' and ${t.driveFileId} is not null) or (${t.source} = 'link' and ${t.url} like 'https://%') or ${t.source} = 'upload'`,
+    ),
+  ],
+);
+
+/** Contenu d'une pièce envoyée à la main (servi aux seuls utilisateurs autorisés). */
+export const nominationDocumentFiles = pgTable(
+  "nomination_document_files",
+  {
+    documentId: uuid("document_id")
+      .primaryKey()
+      .references(() => nominationDocuments.id, { onDelete: "cascade" }),
+    mime: text("mime").notNull(),
+    data: bytea("data").notNull(),
+  },
+  (t) => [
+    check("nomination_document_files_mime", sql`${t.mime} in ('application/pdf', 'image/jpeg', 'image/png', 'image/webp')`),
+    check("nomination_document_files_size", sql`octet_length(${t.data}) <= 4000000`),
+  ],
 );
 
 /** Consultation du dossier par un membre : fiche vue, pièces ouvertes (pour le suivi, jamais bloquant). */

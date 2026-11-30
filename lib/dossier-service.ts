@@ -15,7 +15,7 @@ export const FICHE_TARGET = "fiche";
 const DRIVE_ID = /^[\w-]{10,}$/;
 
 /** Le juré doit être affecté à la catégorie ; l'organisation voit tout. Même réponse qu'une nomination inexistante. */
-async function assertCanSee(db: AnyDb, actor: Actor, nominationId: string) {
+export async function assertCanSeeNomination(db: AnyDb, actor: Actor, nominationId: string) {
   if (!can(actor.role, "nominees.view")) throw new DossierError("Accès refusé.");
   const [row] = await db
     .select({ categoryId: nominations.categoryId, withdrawnAt: nominations.withdrawnAt })
@@ -34,9 +34,8 @@ async function assertCanSee(db: AnyDb, actor: Actor, nominationId: string) {
 export type DossierField = { section: string; label: string; value: string };
 
 export async function getDossier(db: AnyDb, actor: Actor, nominationId: string) {
-  await assertCanSee(db, actor, nominationId);
+  await assertCanSeeNomination(db, actor, nominationId);
   const [dossier] = await db.select().from(nominationDossiers).where(eq(nominationDossiers.nominationId, nominationId));
-  if (!dossier) return null;
   const [documents, views] = await Promise.all([
     db
       .select()
@@ -48,22 +47,30 @@ export async function getDossier(db: AnyDb, actor: Actor, nominationId: string) 
       .from(dossierViews)
       .where(and(eq(dossierViews.userId, actor.id), eq(dossierViews.nominationId, nominationId))),
   ]);
+  // Ni fiche du Drive ni pièce ajoutée : pas de dossier.
+  if (!dossier && documents.length === 0) return null;
   const opened = new Set(views.map((v) => v.target));
   return {
-    country: dossier.country,
-    structure: dossier.structure,
-    domain: dossier.domain,
-    ficheStatus: dossier.ficheStatus,
-    presentation: dossier.presentation,
-    fields: dossier.fields as DossierField[],
-    sources: dossier.sources as string[],
-    hasFiche: Boolean(dossier.ficheDocId),
+    country: dossier?.country ?? null,
+    structure: dossier?.structure ?? null,
+    domain: dossier?.domain ?? null,
+    ficheStatus: dossier?.ficheStatus ?? null,
+    presentation: dossier?.presentation ?? null,
+    fields: (dossier?.fields ?? []) as DossierField[],
+    sources: (dossier?.sources ?? []) as string[],
+    hasFiche: Boolean(dossier?.ficheDocId),
     ficheOpened: opened.has(FICHE_TARGET),
-    syncedAt: dossier.syncedAt,
+    syncedAt: dossier?.syncedAt ?? null,
     // La photo est déjà affichée dans le profil : seules les pièces à examiner sont listées.
     documents: documents
       .filter((d) => d.kind !== "photo")
-      .map((d) => ({ id: d.id, kind: d.kind, name: d.name, opened: opened.has(d.id) })),
+      .map((d) => ({
+        id: d.id,
+        kind: d.kind,
+        name: d.name,
+        source: d.source as "drive" | "link" | "upload",
+        opened: opened.has(d.id),
+      })),
   };
 }
 
@@ -72,7 +79,7 @@ export async function getDossier(db: AnyDb, actor: Actor, nominationId: string) 
  * L'adresse est toujours reconstruite à partir de la base, jamais reprise de la requête.
  */
 export async function openDossierTarget(db: AnyDb, actor: Actor, nominationId: string, target: string): Promise<string> {
-  await assertCanSee(db, actor, nominationId);
+  await assertCanSeeNomination(db, actor, nominationId);
   let url: string;
   if (target === FICHE_TARGET) {
     const [d] = await db
@@ -83,11 +90,11 @@ export async function openDossierTarget(db: AnyDb, actor: Actor, nominationId: s
     url = `https://docs.google.com/document/d/${d.ficheDocId}/preview`;
   } else {
     const [doc] = await db
-      .select({ driveFileId: nominationDocuments.driveFileId })
+      .select({ source: nominationDocuments.source, driveFileId: nominationDocuments.driveFileId, url: nominationDocuments.url })
       .from(nominationDocuments)
       .where(and(eq(nominationDocuments.id, target), eq(nominationDocuments.nominationId, nominationId)));
-    if (!doc || !DRIVE_ID.test(doc.driveFileId)) throw new DossierError("Pièce introuvable.");
-    url = `https://drive.google.com/file/d/${doc.driveFileId}/view`;
+    if (!doc) throw new DossierError("Pièce introuvable.");
+    url = documentUrl(nominationId, target, doc);
   }
 
   await db
@@ -98,6 +105,16 @@ export async function openDossierTarget(db: AnyDb, actor: Actor, nominationId: s
       set: { lastViewedAt: new Date(), count: sql`${dossierViews.count} + 1` },
     });
   return url;
+}
+
+/** Adresse d'une pièce selon son origine ; un lien n'est suivi que s'il est en HTTPS. */
+function documentUrl(nominationId: string, documentId: string, doc: { source: string; driveFileId: string | null; url: string | null }) {
+  if (doc.source === "drive" && doc.driveFileId && DRIVE_ID.test(doc.driveFileId)) {
+    return `https://drive.google.com/file/d/${doc.driveFileId}/view`;
+  }
+  if (doc.source === "link" && doc.url?.startsWith("https://")) return doc.url;
+  if (doc.source === "upload") return `/api/dossiers/${nominationId}/pieces/${documentId}`;
+  throw new DossierError("Pièce introuvable.");
 }
 
 /** Nombre de pièces à examiner (hors photo) et combien ont été ouvertes par l'utilisateur. */

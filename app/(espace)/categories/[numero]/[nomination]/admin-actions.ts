@@ -6,6 +6,7 @@ import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { NomineeAdminError, restoreNomination, updateNominee, withdrawNomination } from "@/lib/nominee-admin-service";
 import { PosterError, removePoster, saveUploadedPoster } from "@/lib/poster-service";
+import { addDocumentLink, DocumentError, removeDocument } from "@/lib/document-admin-service";
 import { getRequestMeta } from "@/lib/request-meta";
 
 export type AdminFormState = { error?: string; ok?: string; at?: number } | undefined;
@@ -21,7 +22,7 @@ async function run(work: () => Promise<string>): Promise<AdminFormState> {
     refresh();
     return { ok, at: Date.now() };
   } catch (e) {
-    if (e instanceof NomineeAdminError || e instanceof PosterError) return { error: e.message, at: Date.now() };
+    if (e instanceof NomineeAdminError || e instanceof PosterError || e instanceof DocumentError) return { error: e.message, at: Date.now() };
     throw e;
   }
 }
@@ -88,5 +89,31 @@ export async function removePosterAction(_prev: AdminFormState, formData: FormDa
   return run(async () => {
     await removePoster(db, user, nominationId.data, await getRequestMeta());
     return "Affiche retirée.";
+  });
+}
+
+export async function addDocumentLinkAction(_prev: AdminFormState, formData: FormData): Promise<AdminFormState> {
+  const user = await requireUser();
+  const nominationId = z.uuid().safeParse(formData.get("nominationId"));
+  if (!nominationId.success) return { error: "Nomination invalide.", at: Date.now() };
+  return run(async () => {
+    await addDocumentLink(
+      db,
+      user,
+      nominationId.data,
+      { name: field(formData, "name"), kind: field(formData, "kind"), url: field(formData, "url") },
+      await getRequestMeta(),
+    );
+    return "Lien ajouté.";
+  });
+}
+
+export async function removeDocumentAction(_prev: AdminFormState, formData: FormData): Promise<AdminFormState> {
+  const user = await requireUser();
+  const documentId = z.uuid().safeParse(formData.get("documentId"));
+  if (!documentId.success) return { error: "Pièce invalide.", at: Date.now() };
+  return run(async () => {
+    await removeDocument(db, user, documentId.data, await getRequestMeta());
+    return "Pièce supprimée.";
   });
 }
