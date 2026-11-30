@@ -38,7 +38,7 @@ export function Sidebar({
   return (
     <>
       {/* Barre mobile */}
-      <div className="sticky top-0 z-30 flex items-center justify-between bg-night px-4 py-3 lg:hidden">
+      <div className="sticky top-0 z-30 flex items-center justify-between bg-night px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] lg:hidden">
         <Logo width={92} />
         <button
           type="button"
@@ -65,7 +65,7 @@ export function Sidebar({
 
       <aside
         id="sidebar"
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col bg-night p-4 text-white transition-transform lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-72 flex-col bg-night p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))] text-white transition-transform lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >

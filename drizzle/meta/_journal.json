@@ -50,6 +50,13 @@
       "when": 1795959761285,
       "tag": "0006_nomination_posters",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796012040764,
+      "tag": "0007_push_notifications",
+      "breakpoints": true
     }
   ]
 }

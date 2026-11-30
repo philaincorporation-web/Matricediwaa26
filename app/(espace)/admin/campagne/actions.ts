@@ -1,5 +1,6 @@
 "use server";
 
+import { schedulePushDispatch } from "@/lib/push";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { requirePermission, requireUser } from "@/lib/auth/session";
@@ -12,6 +13,7 @@ import { getRequestMeta } from "@/lib/request-meta";
 export type CampaignFormState = { error?: string; ok?: boolean; at?: number } | undefined;
 
 export async function changeCampaignStatus(_prev: CampaignFormState, formData: FormData): Promise<CampaignFormState> {
+  schedulePushDispatch();
   const actor = await requirePermission("campaign.manage");
   const campaignId = z.uuid().safeParse(formData.get("campaignId"));
   const to = z.enum(campaignStatus.enumValues).safeParse(formData.get("to"));
@@ -46,6 +48,7 @@ export type ResetState = { error?: string; ok?: string; at?: number } | undefine
 
 /** Réinitialisation de tous les votes : le droit (Super Admin) est revérifié dans le service. */
 export async function resetVotesAction(_prev: ResetState, formData: FormData): Promise<ResetState> {
+  schedulePushDispatch();
   const actor = await requireUser();
   try {
     const r = await resetAllVotes(

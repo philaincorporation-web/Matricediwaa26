@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { unreadChatCount } from "@/lib/chat-service";
 import { unreadCount } from "@/lib/notification-service";
 import { heartbeat, listOnline } from "@/lib/presence-service";
+import { schedulePushDispatch } from "@/lib/push";
 
 /** Signal de présence (onglet visible) + liste des membres en ligne. */
 export async function POST(request: Request) {
@@ -10,6 +11,8 @@ export async function POST(request: Request) {
   const user = await apiUser();
   if (user instanceof Response) return user;
   await heartbeat(db, user);
+  // Rattrapage : envoie ce qui serait resté en attente (envoi interrompu, etc.).
+  schedulePushDispatch();
   const [online, notifications, chat] = await Promise.all([listOnline(db, user), unreadCount(db, user), unreadChatCount(db, user)]);
   return json({ online, unread: { notifications, chat } });
 }

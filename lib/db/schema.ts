@@ -490,9 +490,37 @@ export const notifications = pgTable(
     body: text("body"),
     href: text("href"),
     readAt: timestamp("read_at", { withTimezone: true }),
+    /** Prise en charge par l'envoi push (envoyée, ou sans appareil abonné). Null : en attente. */
+    pushedAt: timestamp("pushed_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [index("notifications_user_idx").on(t.userId, t.createdAt)],
+  (t) => [
+    index("notifications_user_idx").on(t.userId, t.createdAt),
+    index("notifications_push_pending_idx").on(t.createdAt).where(sql`${t.pushedAt} is null`),
+  ],
+);
+
+/** Appareils abonnés aux notifications push (un par navigateur / appli installée). */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    /** Libellé lisible de l'appareil (« iPhone · Safari »), pour la page Profil. */
+    device: text("device"),
+    createdAt: createdAt(),
+    lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("push_subscriptions_endpoint_idx").on(t.endpoint),
+    index("push_subscriptions_user_idx").on(t.userId),
+    check("push_subscriptions_endpoint_https", sql`${t.endpoint} like 'https://%'`),
+  ],
 );
 
 export const presence = pgTable("presence", {

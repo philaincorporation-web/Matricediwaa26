@@ -180,7 +180,7 @@ export function EvaluationForm({
 
       {!readOnlyForStaff && (
         // Barre de synthèse collante : total indicatif et actions toujours visibles, y compris sur mobile.
-        <div className="sticky bottom-3 z-20 flex flex-wrap items-center gap-4 rounded-[1.75rem] bg-night p-4 pl-6 text-white shadow-[0_12px_32px_-12px_rgb(2_31_34/0.6)]">
+        <div className="sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 flex flex-wrap items-center gap-4 rounded-[1.75rem] bg-night p-4 pl-6 text-white shadow-[0_12px_32px_-12px_rgb(2_31_34/0.6)]">
           <div className="mr-auto">
             <p className="text-[0.6875rem] font-semibold uppercase tracking-wider text-gold">
               {locked ? "Total officiel" : "Total indicatif"}

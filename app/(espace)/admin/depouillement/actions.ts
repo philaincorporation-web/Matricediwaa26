@@ -1,5 +1,6 @@
 "use server";
 
+import { schedulePushDispatch } from "@/lib/push";
 import { refresh } from "next/cache";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -26,6 +27,7 @@ async function run(fn: () => Promise<unknown>, ok: string): Promise<CountingStat
 }
 
 export async function countingAction(_prev: CountingState, formData: FormData): Promise<CountingState> {
+  schedulePushDispatch();
   // Le rôle est revérifié dans chaque fonction du service, à partir de la session.
   const user = await requireUser();
   const meta = await getRequestMeta();
