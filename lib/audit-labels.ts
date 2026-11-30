@@ -41,6 +41,7 @@ export const AUDIT_ACTIONS: Record<string, { label: string; group: AuditGroup; s
   "dossiers.imported": { label: "Dossiers de candidature importés", group: "campagne" },
   "posters.imported": { label: "Affiches officielles importées", group: "campagne" },
   "chat.cleared": { label: "Chat vidé", group: "campagne" },
+  "trends.exported": { label: "Tendances exportées (Excel)", group: "campagne", sensitive: true },
   "nominee.updated": { label: "Nominée modifiée", group: "campagne" },
   "nomination.withdrawn": { label: "Nomination retirée", group: "campagne", sensitive: true },
   "nomination.restored": { label: "Nomination rétablie", group: "campagne" },
@@ -145,6 +146,8 @@ export function describeDetails(action: string, metadata: unknown): string | nul
       return `${m.nominee ?? "?"} · catégorie ${String(m.category ?? "?").padStart(2, "0")}${m.reusedNominee ? " (fiche existante)" : ""}`;
     case "nomination.restored":
       return `${m.nominee ?? "?"} · catégorie ${String(m.category ?? "?").padStart(2, "0")}`;
+    case "trends.exported":
+      return `${m.categories ?? 0} catégorie(s)${m.full ? " · toutes les catégories" : ""}`;
     case "chat.cleared":
       return `${m.deleted ?? 0} message(s) supprimé(s)`;
     case "posters.imported":

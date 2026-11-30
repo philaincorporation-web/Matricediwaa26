@@ -4,6 +4,8 @@ import { EmptyState, PageHeader, SkeletonBlock } from "@/components/page-header"
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getPublishedResults } from "@/lib/results-service";
+import { getTrends, TrendsError } from "@/lib/trends-service";
+import { TrendsView } from "./trends-view";
 import { formatPoints } from "@/lib/scoring/compute";
 
 export const metadata: Metadata = { title: "Résultats" };
@@ -23,12 +25,25 @@ async function Results() {
   const data = await getPublishedResults(db, user);
 
   if (!data.published) {
+    // Avant la publication : tendances provisoires, selon les règles de visibilité du jury.
+    const trends = await getTrends(db, user).catch((e) => {
+      if (e instanceof TrendsError) return null;
+      throw e;
+    });
     return (
       <>
-        <PageHeader eyebrow="DIWAA 2026" title="Résultats du jury" />
-        <EmptyState title="Les résultats ne sont pas encore publiés.">
-          Ils s&apos;afficheront ici une fois validés par l&apos;organisation.
-        </EmptyState>
+        <PageHeader
+          eyebrow="DIWAA 2026"
+          title="Résultats du jury"
+          description="Les résultats officiels s'afficheront ici une fois validés par l'organisation."
+        />
+        {trends ? (
+          <TrendsView trends={trends} />
+        ) : (
+          <EmptyState title="Les résultats ne sont pas encore publiés.">
+            Ils s&apos;afficheront ici une fois validés par l&apos;organisation.
+          </EmptyState>
+        )}
       </>
     );
   }

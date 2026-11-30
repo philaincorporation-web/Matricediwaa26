@@ -33,6 +33,8 @@ export const PERMISSIONS = {
   "campaign.manage": DIRECTION,
   "audit.view": DIRECTION,
   "results.view": DIRECTION,
+  /** Tendances provisoires de toutes les catégories pendant le vote (les jurés : seulement leurs catégories terminées). */
+  "trends.viewAll": DIRECTION,
   /** Effacer toutes les évaluations (phase de test) : Super Admin uniquement. */
   "votes.reset": ["super_admin"],
 } as const satisfies Record<string, readonly UserRole[]>;
