@@ -57,11 +57,18 @@ export async function importDossiersFromDrive(db: AnyDb, fetcher: Fetcher, famil
     await db.update(categories).set({ family: family.label, familyOrder: family.order }).where(eq(categories.id, category.id));
 
     const noms = await db
-      .select({ id: nominations.id, name: nominees.displayName, nomineeId: nominees.id, photoUrl: nominees.photoUrl })
+      .select({
+        id: nominations.id,
+        name: nominees.displayName,
+        key: nominees.normalizedName,
+        nomineeId: nominees.id,
+        photoUrl: nominees.photoUrl,
+      })
       .from(nominations)
       .innerJoin(nominees, eq(nominees.id, nominations.nomineeId))
       .where(eq(nominations.categoryId, category.id));
-    const byKey = new Map(noms.map((n) => [normalizeName(n.name), n]));
+    // Nom affiché (éventuellement modifié par un Super Admin) et nom d'origine de la liste officielle.
+    const byKey = new Map(noms.flatMap((n) => [[n.key, n] as const, [normalizeName(n.name), n] as const]));
     const seen = new Set<string>();
     const dossierFolders = (catFolder.children ?? []).filter((c) => c.kind === "folder" && !/^00\b/.test(c.name));
     let matched = 0;

@@ -1,0 +1,131 @@
+/**
+ * Gestion des nominées par les Super Admins : modification, retrait et rétablissement d'une nomination.
+ */
+import { PGlite } from "@electric-sql/pglite";
+import { and, asc, eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/pglite";
+import { migrate } from "drizzle-orm/pglite/migrator";
+import { beforeAll, describe, expect, it } from "vitest";
+import * as schema from "@/lib/db/schema";
+import { categoryProgress, loadEvaluationContext, saveEvaluation, setCampaignStatus, type Actor } from "@/lib/evaluation-service";
+import { NomineeAdminError, restoreNomination, updateNominee, withdrawNomination } from "@/lib/nominee-admin-service";
+import { importReferential } from "@/lib/referential";
+import { computeResults } from "@/lib/results-service";
+import { getCategoryTracking } from "@/lib/tracking-service";
+
+const db = drizzle(new PGlite(), { schema });
+const { auditLogs, campaigns, categories, juryAssignments, nominations, nominees, users } = schema;
+const meta = { ip: null };
+const FULL = { impact: 4, innovation: 3, professionalism: 5, leadership: 2, specific: 4 };
+
+let sa: Actor;
+let president: Actor;
+let juror: Actor;
+let cat6: { id: string; noms: { id: string; nomineeId: string }[] };
+
+const makeUser = async (role: schema.UserRole, email: string): Promise<Actor> => {
+  const [u] = await db.insert(users).values({ email, name: email.split("@")[0], role, status: "active" }).returning();
+  return { id: u.id, role };
+};
+
+beforeAll(async () => {
+  await migrate(db, { migrationsFolder: "drizzle" });
+  const { campaign } = await importReferential(db);
+  sa = await makeUser("super_admin", "sa@example.org");
+  president = await makeUser("jury_president", "pres@example.org");
+  juror = await makeUser("juror", "jure@example.org");
+  const [c] = await db.select().from(categories).where(eq(categories.number, 6));
+  const noms = await db
+    .select({ id: nominations.id, nomineeId: nominations.nomineeId })
+    .from(nominations)
+    .where(eq(nominations.categoryId, c.id))
+    .orderBy(asc(nominations.position));
+  cat6 = { id: c.id, noms };
+  await db.insert(juryAssignments).values({ userId: juror.id, categoryId: c.id });
+  await setCampaignStatus(db, sa, campaign.id, "open", meta);
+}, 60_000);
+
+describe("droits", () => {
+  it("seul un Super Admin peut modifier, retirer ou rétablir", async () => {
+    const n = cat6.noms[0];
+    await expect(updateNominee(db, president, n.nomineeId, { displayName: "X Y", headline: null, organization: null, bio: null }, meta)).rejects.toBeInstanceOf(NomineeAdminError);
+    await expect(withdrawNomination(db, juror, n.id, "Motif suffisant", meta)).rejects.toBeInstanceOf(NomineeAdminError);
+    await expect(restoreNomination(db, president, n.id, meta)).rejects.toBeInstanceOf(NomineeAdminError);
+  });
+});
+
+describe("modification", () => {
+  it("met à jour la fiche, garde la clé d'origine et n'est pas annulée par un nouvel import", async () => {
+    const n = cat6.noms[0];
+    const [before] = await db.select().from(nominees).where(eq(nominees.id, n.nomineeId));
+    await expect(updateNominee(db, sa, n.nomineeId, { displayName: " ", headline: null, organization: null, bio: null }, meta)).rejects.toThrow(/nom est obligatoire/);
+
+    const r = await updateNominee(db, sa, n.nomineeId, { displayName: "  Nom   corrigé ", headline: "Chanteuse", organization: null, bio: "Présentation." }, meta);
+    expect(r.changed.sort()).toEqual(["bio", "displayName", "headline"]);
+    const [after] = await db.select().from(nominees).where(eq(nominees.id, n.nomineeId));
+    expect(after).toMatchObject({ displayName: "Nom corrigé", headline: "Chanteuse", bio: "Présentation.", normalizedName: before.normalizedName });
+
+    const [log] = await db.select().from(auditLogs).where(eq(auditLogs.action, "nominee.updated"));
+    expect(log).toMatchObject({ actorId: sa.id, metadata: { from: before.displayName, to: "Nom corrigé" } });
+
+    const count = (await db.select().from(nominees)).length;
+    await importReferential(db);
+    expect((await db.select().from(nominees)).length).toBe(count);
+    expect((await db.select().from(nominees).where(eq(nominees.id, n.nomineeId)))[0].displayName).toBe("Nom corrigé");
+
+    // Sans changement : rien n'est journalisé.
+    expect((await updateNominee(db, sa, n.nomineeId, { displayName: "Nom corrigé", headline: "Chanteuse", organization: null, bio: "Présentation." }, meta)).changed).toEqual([]);
+  });
+});
+
+describe("retrait et rétablissement", () => {
+  it("exige un motif", async () => {
+    await expect(withdrawNomination(db, sa, cat6.noms[1].id, "  ", meta)).rejects.toThrow(/motif/);
+  });
+
+  it("retire la nomination du jury, des décomptes et des résultats, sans rien effacer", async () => {
+    const [kept, removed] = cat6.noms;
+    await saveEvaluation(db, juror, { nominationId: removed.id, scores: FULL, comment: null, mode: "submit" }, meta);
+    const before = await categoryProgress(db, cat6.id);
+
+    await withdrawNomination(db, sa, removed.id, "Candidature retirée par l'organisation", meta);
+
+    expect(await loadEvaluationContext(db, juror, 6, removed.id)).toBeNull();
+    await expect(saveEvaluation(db, juror, { nominationId: removed.id, scores: FULL, comment: null, mode: "submit" }, meta)).rejects.toThrow(/introuvable/);
+    expect(await categoryProgress(db, cat6.id)).toEqual({ expected: before.expected - 1, submitted: before.submitted - 1 });
+
+    const tracking = (await getCategoryTracking(db, sa, 6))!;
+    expect(JSON.stringify(tracking)).not.toContain(removed.id);
+
+    const [campaign] = await db.select().from(campaigns);
+    const results = await computeResults(db, campaign);
+    const c6 = results.find((c) => c.number === 6)!;
+    expect(c6.nominations.map((x) => x.nominationId)).toEqual([kept.id]);
+
+    // Le Super Admin la voit encore, avec le motif ; l'évaluation est conservée.
+    const ctx = await loadEvaluationContext(db, sa, 6, removed.id);
+    expect(ctx?.withdrawn).toMatchObject({ reason: "Candidature retirée par l'organisation" });
+    expect((await db.select().from(schema.evaluations).where(eq(schema.evaluations.nominationId, removed.id))).length).toBe(1);
+    await expect(withdrawNomination(db, sa, removed.id, "Encore une fois", meta)).rejects.toThrow(/déjà retirée/);
+  });
+
+  it("le rétablissement la remet en jeu, avec ses évaluations", async () => {
+    const removed = cat6.noms[1];
+    await restoreNomination(db, sa, removed.id, meta);
+    expect(await loadEvaluationContext(db, juror, 6, removed.id)).not.toBeNull();
+    const [campaign] = await db.select().from(campaigns);
+    const c6 = (await computeResults(db, campaign)).find((c) => c.number === 6)!;
+    expect(c6.nominations.map((x) => x.nominationId).sort()).toEqual(cat6.noms.map((n) => n.id).sort());
+    const actions = (await db.select({ a: auditLogs.action }).from(auditLogs)).map((l) => l.a);
+    expect(actions).toEqual(expect.arrayContaining(["nomination.withdrawn", "nomination.restored"]));
+  });
+
+  it("plus rien ne change une fois les résultats validés", async () => {
+    await db.update(campaigns).set({ status: "results_validated" });
+    await expect(withdrawNomination(db, sa, cat6.noms[0].id, "Trop tard pour retirer", meta)).rejects.toThrow(/résultats sont validés/);
+    await db.update(campaigns).set({ status: "open" });
+    // Un retrait n'affecte que sa catégorie.
+    const other = await db.select().from(nominations).where(and(eq(nominations.categoryId, cat6.id)));
+    expect(other.every((n) => n.withdrawnAt === null)).toBe(true);
+  });
+});

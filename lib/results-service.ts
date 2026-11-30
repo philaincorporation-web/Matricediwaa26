@@ -11,6 +11,7 @@
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { csvCell } from "./audit-labels";
+import { activeNomination } from "./nomination-filters";
 import { can, VOTING_ROLES } from "./auth/permissions";
 import {
   auditLogs,
@@ -93,7 +94,8 @@ export async function computeResults(db: AnyDb | AnyTx, campaign: CampaignRow): 
       .select({ id: nominations.id, categoryId: nominations.categoryId, position: nominations.position, name: nominees.displayName })
       .from(nominations)
       .innerJoin(nominees, eq(nominees.id, nominations.nomineeId))
-      .where(inArray(nominations.categoryId, catIds))
+      // Les nominations retirées ne sont ni classées ni comptées.
+      .where(and(inArray(nominations.categoryId, catIds), activeNomination()))
       .orderBy(asc(nominations.position)),
     db
       .select({ categoryId: juryAssignments.categoryId, userId: juryAssignments.userId })

@@ -16,6 +16,7 @@ import {
   notifications,
   users,
 } from "./db/schema";
+import { activeNomination } from "./nomination-filters";
 import type { AnyDb } from "./db/types";
 import { consultedPairs } from "./dossier-service";
 import type { Actor } from "./evaluation-service";
@@ -53,7 +54,7 @@ function pairsQuery(db: AnyDb, campaignId: string, categoryId?: string) {
         eq(evaluations.campaignId, campaignId),
       ),
     )
-    .where(and(eq(categories.campaignId, campaignId), categoryId ? eq(categories.id, categoryId) : undefined));
+    .where(and(eq(categories.campaignId, campaignId), categoryId ? eq(categories.id, categoryId) : undefined, activeNomination()));
 }
 
 type Counter = { expected: number; submitted: number; drafts: number };
@@ -78,7 +79,7 @@ export async function getCampaignTracking(db: AnyDb, actor: Actor) {
         number: categories.number,
         name: categories.name,
         hasSpecific: sql<boolean>`${categories.specificCriterionLabel} is not null`.mapWith(Boolean),
-        nominationCount: sql<number>`(select count(*) from ${nominations} n where n.category_id = ${categories.id})`.mapWith(Number),
+        nominationCount: sql<number>`(select count(*) from ${nominations} n where n.category_id = ${categories.id} and n.withdrawn_at is null)`.mapWith(Number),
       })
       .from(categories)
       .where(eq(categories.campaignId, campaign.id))
@@ -173,7 +174,7 @@ export async function getCategoryTracking(db: AnyDb, actor: Actor, categoryNumbe
       .select({ id: nominations.id, name: nominees.displayName })
       .from(nominations)
       .innerJoin(nominees, eq(nominees.id, nominations.nomineeId))
-      .where(eq(nominations.categoryId, category.id))
+      .where(and(eq(nominations.categoryId, category.id), activeNomination()))
       .orderBy(asc(nominations.position)),
     db
       .select({ id: users.id, name: users.name })

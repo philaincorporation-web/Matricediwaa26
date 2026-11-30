@@ -23,6 +23,7 @@ import {
   users,
   type UserRole,
 } from "./db/schema";
+import { activeNomination } from "./nomination-filters";
 import type { AnyDb, AnyTx } from "./db/types";
 import { computeEvaluation, isValidScore, type Scores } from "./scoring/compute";
 import { CRITERION_CODES, specificCriterionFor, type Criterion, type CriterionCode } from "./scoring/matrix";
@@ -88,6 +89,8 @@ export async function loadEvaluationContext(db: AnyDb, actor: Actor, categoryNum
       nominationId: nominations.id,
       position: nominations.position,
       externalCode: nominations.externalCode,
+      withdrawnAt: nominations.withdrawnAt,
+      withdrawnReason: nominations.withdrawnReason,
       posterHash: nominationPosters.sourceHash,
       category: categories,
       campaign: campaigns,
@@ -101,6 +104,8 @@ export async function loadEvaluationContext(db: AnyDb, actor: Actor, categoryNum
     .where(and(eq(nominations.id, nominationId), eq(categories.number, categoryNumber)))
     .limit(1);
   if (!row) return null;
+  // Nomination retirée : n'existe plus pour le jury ; seul un Super Admin la voit encore (pour la rétablir).
+  if (row.withdrawnAt && !can(actor.role, "nominations.manage")) return null;
 
   // Un juré ne voit que ses catégories ; une présidente voit tout mais ne note que ses catégories affectées.
   const isJuror = isVotingRole(actor.role);
@@ -113,13 +118,13 @@ export async function loadEvaluationContext(db: AnyDb, actor: Actor, categoryNum
       .select({ number: categories.number, name: categories.name })
       .from(nominations)
       .innerJoin(categories, eq(categories.id, nominations.categoryId))
-      .where(and(eq(nominations.nomineeId, row.nominee.id), sql`${nominations.id} <> ${nominationId}`))
+      .where(and(eq(nominations.nomineeId, row.nominee.id), sql`${nominations.id} <> ${nominationId}`, activeNomination()))
       .orderBy(asc(categories.number)),
     db
       .select({ id: nominations.id, name: nominees.displayName })
       .from(nominations)
       .innerJoin(nominees, eq(nominees.id, nominations.nomineeId))
-      .where(eq(nominations.categoryId, row.category.id))
+      .where(and(eq(nominations.categoryId, row.category.id), activeNomination()))
       .orderBy(asc(nominations.position)),
     loadCriteria(db, row.campaign.id, row.category),
   ]);
@@ -156,6 +161,7 @@ export async function loadEvaluationContext(db: AnyDb, actor: Actor, categoryNum
     nominationId,
     externalCode: row.externalCode,
     posterHash: row.posterHash,
+    withdrawn: row.withdrawnAt ? { at: row.withdrawnAt, reason: row.withdrawnReason } : null,
     category: row.category,
     campaign: row.campaign,
     nominee: row.nominee,
@@ -250,7 +256,7 @@ export async function saveEvaluation(db: AnyDb, actor: Actor, input: SaveInput, 
       .from(nominations)
       .innerJoin(categories, eq(categories.id, nominations.categoryId))
       .innerJoin(campaigns, eq(campaigns.id, categories.campaignId))
-      .where(eq(nominations.id, input.nominationId));
+      .where(and(eq(nominations.id, input.nominationId), activeNomination()));
     if (!ctx || !(await isAssigned(tx, actor.id, ctx.category.id))) {
       throw new EvaluationError("Nomination introuvable.");
     }
@@ -398,12 +404,12 @@ export async function categoryProgress(db: AnyDb | AnyTx, categoryId: string) {
       juryRecusals,
       and(eq(juryRecusals.nominationId, nominations.id), eq(juryRecusals.userId, juryAssignments.userId)),
     )
-    .where(and(eq(nominations.categoryId, categoryId), sql`${juryRecusals.userId} is null`));
+    .where(and(eq(nominations.categoryId, categoryId), sql`${juryRecusals.userId} is null`, activeNomination()));
   const [submitted] = await db
     .select({ n: count() })
     .from(evaluations)
     .innerJoin(nominations, eq(nominations.id, evaluations.nominationId))
-    .where(and(eq(nominations.categoryId, categoryId), inArray(evaluations.status, [...SUBMITTED_STATUSES])));
+    .where(and(eq(nominations.categoryId, categoryId), inArray(evaluations.status, [...SUBMITTED_STATUSES]), activeNomination()));
   return { expected: expected.n, submitted: submitted.n };
 }
 

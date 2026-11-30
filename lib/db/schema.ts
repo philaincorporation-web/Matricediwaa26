@@ -280,6 +280,13 @@ export const nominations = pgTable(
     /** Code public éventuel (ex. OAADA01-3 sur le site officiel). */
     externalCode: text("external_code"),
     position: smallint("position").notNull(),
+    /**
+     * Nomination retirée par un Super Admin : invisible pour le jury, hors décomptes et hors résultats.
+     * Rien n'est effacé (évaluations conservées) et la nomination peut être rétablie.
+     */
+    withdrawnAt: timestamp("withdrawn_at", { withTimezone: true }),
+    withdrawnReason: text("withdrawn_reason"),
+    withdrawnBy: uuid("withdrawn_by").references(() => users.id, { onDelete: "restrict" }),
     createdAt: createdAt(),
   },
   (t) => [

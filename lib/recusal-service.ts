@@ -17,6 +17,7 @@ import {
   users,
 } from "./db/schema";
 import type { AnyDb, AnyTx } from "./db/types";
+import { activeNomination } from "./nomination-filters";
 import type { Actor, RequestMeta } from "./evaluation-service";
 
 export class RecusalError extends Error {}
@@ -42,7 +43,7 @@ async function loadPair(tx: AnyTx, nominationId: string, jurorId: string) {
     .innerJoin(nominees, eq(nominees.id, nominations.nomineeId))
     .innerJoin(users, eq(users.id, jurorId))
     .leftJoin(juryAssignments, and(eq(juryAssignments.categoryId, categories.id), eq(juryAssignments.userId, jurorId)))
-    .where(eq(nominations.id, nominationId));
+    .where(and(eq(nominations.id, nominationId), activeNomination()));
   return row ?? null;
 }
 

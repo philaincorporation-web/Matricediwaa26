@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { PosterAvatar } from "@/components/poster-avatar";
 import { SkeletonBlock } from "@/components/page-header";
-import { isVotingRole } from "@/lib/auth/permissions";
+import { can, isVotingRole } from "@/lib/auth/permissions";
+import { NOMINEE_LIMITS } from "@/lib/nominee-admin-service";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { accessMessage, COMMENT_MAX, loadEvaluationContext } from "@/lib/evaluation-service";
@@ -13,6 +14,7 @@ import { consultationSummary, getDossier } from "@/lib/dossier-service";
 import { posterUrls } from "@/lib/poster-service";
 import { DossierPanel } from "./dossier-panel";
 import { EvaluationForm } from "./evaluation-form";
+import { NomineeAdminPanel } from "./nominee-admin-panel";
 import { RecusalPanel } from "./recusal-panel";
 
 export const metadata: Metadata = { title: "Évaluation" };
@@ -169,6 +171,22 @@ async function Evaluation({ params }: { params: Params }) {
               hasDraft={evaluationStatus === "draft"}
               reasonMin={RECUSAL_REASON_MIN}
               reasonMax={RECUSAL_REASON_MAX}
+            />
+          )}
+
+          {can(user.role, "nominations.manage") && (
+            <NomineeAdminPanel
+              nominationId={ctx.nominationId}
+              nominee={{
+                id: nominee.id,
+                displayName: nominee.displayName,
+                headline: nominee.headline,
+                organization: nominee.organization,
+                bio: nominee.bio,
+              }}
+              otherCategories={ctx.otherCategories.length}
+              withdrawn={ctx.withdrawn ? { at: ctx.withdrawn.at.toISOString(), reason: ctx.withdrawn.reason } : null}
+              limits={NOMINEE_LIMITS}
             />
           )}
         </aside>

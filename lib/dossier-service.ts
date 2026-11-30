@@ -18,10 +18,10 @@ const DRIVE_ID = /^[\w-]{10,}$/;
 async function assertCanSee(db: AnyDb, actor: Actor, nominationId: string) {
   if (!can(actor.role, "nominees.view")) throw new DossierError("Accès refusé.");
   const [row] = await db
-    .select({ categoryId: nominations.categoryId })
+    .select({ categoryId: nominations.categoryId, withdrawnAt: nominations.withdrawnAt })
     .from(nominations)
     .where(eq(nominations.id, nominationId));
-  if (!row) throw new DossierError("Dossier introuvable.");
+  if (!row || (row.withdrawnAt && !can(actor.role, "nominations.manage"))) throw new DossierError("Dossier introuvable.");
   if (actor.role === "juror") {
     const [a] = await db
       .select({ u: juryAssignments.userId })

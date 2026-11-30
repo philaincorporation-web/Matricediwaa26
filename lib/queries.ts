@@ -1,5 +1,5 @@
 import "server-only";
-import { isVotingRole, VOTING_ROLES } from "@/lib/auth/permissions";
+import { can, isVotingRole, VOTING_ROLES } from "@/lib/auth/permissions";
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
 import { requirePermission, requireUser, type SessionUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -14,6 +14,7 @@ import {
   nominees,
   users,
 } from "@/lib/db/schema";
+import { activeNomination } from "@/lib/nomination-filters";
 
 /**
  * Couche d'accès aux données (DAL). Chaque fonction exportée résout elle-même
@@ -72,7 +73,7 @@ export async function listCategories(): Promise<{ campaign: typeof campaigns.$in
       nominationCount: count(nominations.id),
     })
     .from(categories)
-    .leftJoin(nominations, eq(nominations.categoryId, categories.id))
+    .leftJoin(nominations, and(eq(nominations.categoryId, categories.id), activeNomination()))
     .where(
       and(eq(categories.campaignId, campaign.id), visible === "all" ? undefined : inArray(categories.id, visible)),
     )
@@ -122,7 +123,7 @@ async function jurorProgress(jurorId: string, campaignId: string): Promise<Progr
         eq(evaluations.campaignId, campaignId),
       ),
     )
-    .where(eq(categories.campaignId, campaignId))
+    .where(and(eq(categories.campaignId, campaignId), activeNomination()))
     .groupBy(nominations.categoryId);
   return new Map(rows.map((r) => [r.categoryId, { submitted: r.submitted, expected: r.expected }]));
 }
@@ -142,14 +143,14 @@ async function globalProgress(campaignId: string): Promise<Progress> {
       juryRecusals,
       and(eq(juryRecusals.nominationId, nominations.id), eq(juryRecusals.userId, juryAssignments.userId)),
     )
-    .where(eq(categories.campaignId, campaignId))
+    .where(and(eq(categories.campaignId, campaignId), activeNomination()))
     .groupBy(nominations.categoryId);
 
   const submittedRows = await db
     .select({ categoryId: nominations.categoryId, submitted: count() })
     .from(evaluations)
     .innerJoin(nominations, eq(nominations.id, evaluations.nominationId))
-    .where(and(eq(evaluations.campaignId, campaignId), inArray(evaluations.status, [...SUBMITTED])))
+    .where(and(eq(evaluations.campaignId, campaignId), inArray(evaluations.status, [...SUBMITTED]), activeNomination()))
     .groupBy(nominations.categoryId);
 
   const map: Progress = new Map();
@@ -204,13 +205,28 @@ export async function getCategoryDetail(number: number) {
       photoUrl: nominees.photoUrl,
       posterHash: nominationPosters.sourceHash,
       headline: nominees.headline,
-      otherCategories: sql<number>`(select count(*) - 1 from ${nominations} n2 where n2.nominee_id = ${nominees.id})`.mapWith(Number),
+      otherCategories: sql<number>`(select count(*) - 1 from ${nominations} n2 where n2.nominee_id = ${nominees.id} and n2.withdrawn_at is null)`.mapWith(Number),
     })
     .from(nominations)
     .innerJoin(nominees, eq(nominees.id, nominations.nomineeId))
     .leftJoin(nominationPosters, eq(nominationPosters.nominationId, nominations.id))
-    .where(eq(nominations.categoryId, category.id))
+    .where(and(eq(nominations.categoryId, category.id), activeNomination()))
     .orderBy(asc(nominations.position));
+
+  // Nominations retirées : visibles des seuls Super Admins, pour pouvoir les rétablir.
+  const withdrawn = can(user.role, "nominations.manage")
+    ? await db
+        .select({
+          id: nominations.id,
+          displayName: nominees.displayName,
+          withdrawnAt: nominations.withdrawnAt,
+          withdrawnReason: nominations.withdrawnReason,
+        })
+        .from(nominations)
+        .innerJoin(nominees, eq(nominees.id, nominations.nomineeId))
+        .where(and(eq(nominations.categoryId, category.id), sql`${nominations.withdrawnAt} is not null`))
+        .orderBy(asc(nominations.position))
+    : [];
 
   let statusById = new Map<string, NominationRow["myStatus"]>();
   // Statut personnel pour tout membre qui vote (jurés et présidentes).
@@ -235,6 +251,7 @@ export async function getCategoryDetail(number: number) {
     campaign,
     category,
     nominations: rows.map<NominationRow>((r) => ({ ...r, myStatus: statusById.get(r.id) ?? null })),
+    withdrawn,
   };
 }
 

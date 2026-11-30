@@ -35,7 +35,7 @@ async function Category({ params }: { params: Params }) {
   // Renvoie null aussi quand la catégorie n'est pas affectée au juré : même réponse qu'une catégorie inexistante.
   const detail = await getCategoryDetail(number);
   if (!detail) notFound();
-  const { category, nominations } = detail;
+  const { category, nominations, withdrawn } = detail;
   const specific = specificCriterionFor(category);
 
   return (
@@ -98,6 +98,23 @@ async function Category({ params }: { params: Params }) {
           ))}
         </ul>
       )}
+
+      {withdrawn.length > 0 && (
+        <section className="mt-8">
+          <h2 className="text-sm font-semibold">Nominations retirées</h2>
+          <p className="mt-1 text-xs text-muted">Visibles des seuls Super Admins. Ouvrez-en une pour la rétablir.</p>
+          <ul className="mt-3 divide-y divide-line rounded-2xl bg-card/60">
+            {withdrawn.map((w) => (
+              <li key={w.id} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-3 text-sm">
+                <Link href={`/categories/${category.number}/${w.id}`} className="font-semibold text-muted line-through hover:underline">
+                  {w.displayName}
+                </Link>
+                {w.withdrawnReason && <span className="text-xs text-muted">{w.withdrawnReason}</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </>
   );
 }
@@ -106,7 +123,7 @@ const STATUS: Record<NonNullable<NominationRow["myStatus"]>, { label: string; cl
   todo: { label: "À évaluer", className: "bg-ground text-muted" },
   draft: { label: "Brouillon", className: "bg-champagne text-gold-ink" },
   submitted: { label: "Soumise", className: "bg-success/10 text-success" },
-  recused: { label: "Récusé(e)", className: "bg-ground text-muted line-through" },
+  recused: { label: "Conflit déclaré", className: "bg-ground text-muted line-through" },
 };
 
 function StatusPill({ status }: { status: NonNullable<NominationRow["myStatus"]> }) {
