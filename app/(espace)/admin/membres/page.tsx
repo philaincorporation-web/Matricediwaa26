@@ -5,7 +5,7 @@ import { PageHeader, SkeletonBlock } from "@/components/page-header";
 import { AccessDenied } from "@/components/access-denied";
 import { can, isVotingRole, ROLE_LABELS } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/session";
-import { listMembers } from "@/lib/queries";
+import { countCategories, listMembers } from "@/lib/queries";
 import { CreateMemberForm, MemberActions } from "./member-forms";
 
 export const metadata: Metadata = { title: "Membres et comptes" };
@@ -31,7 +31,7 @@ export default function MembersPage() {
 async function Members() {
   const actor = await requireUser();
   if (!can(actor.role, "accounts.manage")) return <AccessDenied />;
-  const members = await listMembers();
+  const [members, totalCategories] = await Promise.all([listMembers(), countCategories()]);
 
   return (
     <>
@@ -77,6 +77,7 @@ async function Members() {
                     status={m.status}
                     role={m.role}
                     canGrantSuperAdmin={can(actor.role, "roles.grantSuperAdmin")}
+                    missingCategories={isVotingRole(m.role) ? Math.max(totalCategories - m.assignedCategories, 0) : 0}
                   />
                 )}
               </li>

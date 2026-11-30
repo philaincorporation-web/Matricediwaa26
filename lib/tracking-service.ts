@@ -308,3 +308,45 @@ export async function listAssignableJurors(db: AnyDb, actor: Actor, categoryId: 
     .where(and(inArray(users.role, [...VOTING_ROLES]), sql`${users.status} in ('active','invited')`))
     .orderBy(asc(users.name));
 }
+
+/**
+ * Confie à un membre du jury toutes les catégories de la campagne (celles qui lui manquent).
+ * Utile à la création d'un compte et à la réactivation d'un membre révoqué ou suspendu.
+ */
+export async function assignAllCategories(db: AnyDb, actor: Actor, userId: string, meta: { ip: string | null }) {
+  if (!can(actor.role, "accounts.manage")) throw new AssignmentError("Accès refusé.");
+  return db.transaction(async (tx) => {
+    const [member] = await tx.select({ role: users.role, status: users.status }).from(users).where(eq(users.id, userId));
+    if (!member) throw new AssignmentError("Compte introuvable.");
+    if (!(VOTING_ROLES as readonly string[]).includes(member.role)) {
+      throw new AssignmentError("Seuls les membres du jury qui votent reçoivent des catégories.");
+    }
+    const [campaign] = await tx.select({ id: campaigns.id }).from(campaigns).orderBy(sql`${campaigns.year} desc`).limit(1);
+    if (!campaign) throw new AssignmentError("Aucune campagne.");
+    const cats = await tx.select({ id: categories.id }).from(categories).where(eq(categories.campaignId, campaign.id));
+    const added = cats.length
+      ? await tx
+          .insert(juryAssignments)
+          .values(cats.map((c) => ({ userId, categoryId: c.id, assignedBy: actor.id })))
+          .onConflictDoNothing()
+          .returning({ categoryId: juryAssignments.categoryId })
+      : [];
+    if (added.length > 0) {
+      await tx.insert(notifications).values({
+        userId,
+        type: "jury.assigned",
+        title: added.length === cats.length ? "Toutes les catégories vous ont été confiées." : `${added.length} nouvelles catégories vous ont été confiées.`,
+        href: "/categories",
+      });
+      await tx.insert(auditLogs).values({
+        actorId: actor.id,
+        action: "jury.assigned_all",
+        entityType: "user",
+        entityId: userId,
+        metadata: { categories: cats.length, added: added.length },
+        ip: meta.ip,
+      });
+    }
+    return { added: added.length, total: cats.length };
+  });
+}

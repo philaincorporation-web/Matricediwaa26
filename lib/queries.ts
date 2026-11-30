@@ -301,6 +301,14 @@ export async function getOverview() {
   };
 }
 
+/** Nombre de catégories de la campagne en cours. */
+export async function countCategories() {
+  const campaign = await getCurrentCampaign();
+  if (!campaign) return 0;
+  const [row] = await db.select({ n: count() }).from(categories).where(eq(categories.campaignId, campaign.id));
+  return row.n;
+}
+
 export async function listMembers() {
   await requirePermission("accounts.manage");
   return db

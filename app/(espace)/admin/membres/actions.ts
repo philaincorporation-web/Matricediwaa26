@@ -1,15 +1,14 @@
 "use server";
 
-import { eq } from "drizzle-orm";
 import { refresh } from "next/cache";
 import { z } from "zod";
 import { AccountError, changeRole, createAccount, deleteAccount, newAccountSchema, regenerateActivationLink, setAccountStatus } from "@/lib/accounts";
-import { audit } from "@/lib/audit";
 import { isVotingRole } from "@/lib/auth/permissions";
 import { requirePermission } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { categories, juryAssignments, userRole } from "@/lib/db/schema";
-import { getCurrentCampaign } from "@/lib/queries";
+import { userRole } from "@/lib/db/schema";
+import { getRequestMeta } from "@/lib/request-meta";
+import { assignAllCategories, AssignmentError } from "@/lib/tracking-service";
 
 export type MemberFormState =
   | { error?: string; fieldErrors?: Record<string, string[] | undefined>; activationLink?: string; createdName?: string }
@@ -28,28 +27,12 @@ export async function createMember(_prev: MemberFormState, formData: FormData): 
     const { userId, activationLink } = await createAccount(actor, parsed.data);
 
     if (isVotingRole(parsed.data.role) && formData.get("assignAll") === "on") {
-      const campaign = await getCurrentCampaign();
-      if (campaign) {
-        const cats = await db.select({ id: categories.id }).from(categories).where(eq(categories.campaignId, campaign.id));
-        if (cats.length > 0) {
-          await db
-            .insert(juryAssignments)
-            .values(cats.map((c) => ({ userId, categoryId: c.id, assignedBy: actor.id })))
-            .onConflictDoNothing();
-          await audit({
-            actorId: actor.id,
-            action: "jury.assigned_all",
-            entityType: "user",
-            entityId: userId,
-            metadata: { categories: cats.length },
-          });
-        }
-      }
+      await assignAllCategories(db, actor, userId, await getRequestMeta());
     }
     refresh();
     return { activationLink, createdName: parsed.data.name };
   } catch (e) {
-    if (e instanceof AccountError) return { error: e.message };
+    if (e instanceof AccountError || e instanceof AssignmentError) return { error: e.message };
     throw e;
   }
 }
@@ -72,6 +55,14 @@ export async function memberAction(_prev: RowActionState, formData: FormData): P
       case "reactivate":
         await setAccountStatus(actor, userId.data, "active");
         break;
+      // Réactivation et réaffectation à toutes les catégories en un seul geste.
+      case "reactivate_all":
+        await setAccountStatus(actor, userId.data, "active");
+        await assignAllCategories(db, actor, userId.data, await getRequestMeta());
+        break;
+      case "assign_all":
+        await assignAllCategories(db, actor, userId.data, await getRequestMeta());
+        break;
       case "revoke":
         await setAccountStatus(actor, userId.data, "revoked");
         break;
@@ -93,7 +84,7 @@ export async function memberAction(_prev: RowActionState, formData: FormData): P
         return { error: "Action inconnue." };
     }
   } catch (e) {
-    if (e instanceof AccountError) return { error: e.message };
+    if (e instanceof AccountError || e instanceof AssignmentError) return { error: e.message };
     throw e;
   }
   refresh();

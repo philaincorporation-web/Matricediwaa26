@@ -133,12 +133,15 @@ export function MemberActions({
   status,
   role,
   canGrantSuperAdmin,
+  missingCategories,
 }: {
   userId: string;
   name: string;
   status: Status;
   role: Role;
   canGrantSuperAdmin: boolean;
+  /** Catégories qui ne lui sont pas encore confiées (0 si le membre ne vote pas). */
+  missingCategories: number;
 }) {
   const [state, action, pending] = useActionState(memberAction, undefined);
 
@@ -186,6 +189,30 @@ export function MemberActions({
             className="btn btn-ghost !px-3 !py-1.5 text-xs"
           >
             Réactiver
+          </button>
+        )}
+        {(status === "suspended" || status === "revoked") && missingCategories > 0 && (
+          <button
+            name="intent"
+            value="reactivate_all"
+            disabled={pending}
+            onClick={confirmThen(
+              `Réactiver le compte de ${name} et lui confier toutes les catégories (${missingCategories} de plus) ? La personne sera prévenue.`,
+            )}
+            className="btn btn-primary !px-3 !py-1.5 text-xs"
+          >
+            Réactiver + toutes les catégories
+          </button>
+        )}
+        {(status === "active" || status === "invited") && missingCategories > 0 && (
+          <button
+            name="intent"
+            value="assign_all"
+            disabled={pending}
+            onClick={confirmThen(`Confier toutes les catégories à ${name} (${missingCategories} de plus) ? La personne sera prévenue.`)}
+            className="btn btn-ghost !px-3 !py-1.5 text-xs"
+          >
+            Toutes les catégories
           </button>
         )}
         {status !== "revoked" && (

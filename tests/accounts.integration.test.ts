@@ -22,6 +22,7 @@ vi.mock("@/lib/auth/session", () => ({ revokeAllSessions: async (id: string) => 
 
 const { AccountError, DELETED_EMAIL_DOMAIN, deleteAccount, setAccountStatus } = await import("@/lib/accounts");
 const { importReferential } = await import("@/lib/referential");
+const { assignAllCategories, AssignmentError } = await import("@/lib/tracking-service");
 const db = (await import("@/lib/db")).db as unknown as import("drizzle-orm/pglite").PgliteDatabase<typeof schema>;
 const { auditLogs, users } = schema;
 
@@ -123,5 +124,31 @@ describe("suppression d'un compte", () => {
     await db.update(users).set({ status: "active" }).where(eq(users.id, other.id));
     // « other » est le seul Super Admin actif restant : le supprimer est refusé.
     await expect(deleteAccount(sa, other.id)).rejects.toThrow(/dernier Super Admin/);
+  });
+});
+
+describe("réaffectation à toutes les catégories", () => {
+  it("confie les catégories manquantes, prévient la personne, et ne refait rien la seconde fois", async () => {
+    const total = (await db.select().from(schema.categories)).length;
+    expect(total).toBeGreaterThan(0);
+    const member = await makeUser("juror", "retour@example.org", "revoked");
+    const [first] = await db.select().from(schema.categories).limit(1);
+    await db.insert(schema.juryAssignments).values({ userId: member.id, categoryId: first.id });
+
+    await setAccountStatus(sa, member.id, "active");
+    expect(await assignAllCategories(db, president, member.id, { ip: null })).toEqual({ added: total - 1, total });
+    expect(await db.select().from(schema.juryAssignments).where(eq(schema.juryAssignments.userId, member.id))).toHaveLength(total);
+    const notes = await db.select().from(schema.notifications).where(eq(schema.notifications.userId, member.id));
+    expect(notes.map((n) => n.title)).toEqual([(total - 1) + " nouvelles catégories vous ont été confiées."]);
+
+    expect(await assignAllCategories(db, sa, member.id, { ip: null })).toEqual({ added: 0, total });
+    expect(await db.select().from(schema.notifications).where(eq(schema.notifications.userId, member.id))).toHaveLength(1);
+  });
+
+  it("refuse un membre qui ne vote pas, et un juré ne peut pas le faire", async () => {
+    const admin = await makeUser("admin", "admin-cat@example.org", "active");
+    await expect(assignAllCategories(db, sa, admin.id, { ip: null })).rejects.toThrow(/votent/);
+    const juror = await makeUser("juror", "jure-cat@example.org", "active");
+    await expect(assignAllCategories(db, asActor(juror), juror.id, { ip: null })).rejects.toBeInstanceOf(AssignmentError);
   });
 });
