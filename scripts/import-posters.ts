@@ -13,7 +13,9 @@ const fetcher: BinaryFetcher = (url) => fetch(url, { headers: { "User-Agent": "M
 async function main() {
   const url = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL manquante.");
-  const pool = new Pool({ connectionString: url, max: 1 });
+  // keepAlive : la connexion reste ouverte pendant les téléchargements (plusieurs minutes).
+  const pool = new Pool({ connectionString: url, max: 1, keepAlive: true });
+  pool.on("error", (e) => console.error("Connexion à la base interrompue :", e.message));
   const db = drizzle(pool, { schema });
 
   const r = await importPostersFromSite(db, fetcher);

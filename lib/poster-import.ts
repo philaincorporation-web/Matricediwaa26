@@ -19,6 +19,7 @@ export const VOTE_PAGE_URL = "https://digiewomenawards.com/vote";
 /** Seul hôte depuis lequel une image est téléchargée. */
 const IMAGE_HOST = "zekin.me";
 const MAX_SOURCE_BYTES = 20 * 1024 * 1024;
+const CONCURRENCY = 4;
 
 export type SiteNominee = { siteId: string; pseudo: string; code: string; imageUrl: string; categoryName: string };
 
@@ -169,13 +170,19 @@ export async function importPostersFromSite(db: AnyDb, fetcher: BinaryFetcher, p
     failures: [],
   };
 
-  for (const n of official) {
+  const pending = official.filter((n) => {
     const s = matches.get(n.id);
-    if (!s) continue;
+    if (!s) return false;
     if (existing.get(n.id) === s.imageUrl) {
       report.unchanged++;
-      continue;
+      return false;
     }
+    return true;
+  });
+
+  // Quelques téléchargements en parallèle (les affiches source pèsent ~4 Mo) : l'import reste court.
+  const importOne = async (n: OfficialNomination) => {
+    const s = matches.get(n.id)!;
     try {
       const url = new URL(s.imageUrl);
       if (url.protocol !== "https:" || url.hostname !== IMAGE_HOST) throw new Error(`hôte d'image non autorisé (${url.hostname})`);
@@ -201,6 +208,9 @@ export async function importPostersFromSite(db: AnyDb, fetcher: BinaryFetcher, p
     } catch (error) {
       report.failures.push(`${label(n)} : ${error instanceof Error ? error.message : String(error)}`);
     }
+  };
+  for (let i = 0; i < pending.length; i += CONCURRENCY) {
+    await Promise.all(pending.slice(i, i + CONCURRENCY).map(importOne));
   }
 
   await db.insert(auditLogs).values({
