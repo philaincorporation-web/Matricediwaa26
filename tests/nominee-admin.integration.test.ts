@@ -20,6 +20,7 @@ const FULL = { impact: 4, innovation: 3, professionalism: 5, leadership: 2, spec
 
 let sa: Actor;
 let president: Actor;
+let admin: Actor;
 let juror: Actor;
 let cat6: { id: string; noms: { id: string; nomineeId: string }[] };
 
@@ -33,6 +34,7 @@ beforeAll(async () => {
   const { campaign } = await importReferential(db);
   sa = await makeUser("super_admin", "sa@example.org");
   president = await makeUser("jury_president", "pres@example.org");
+  admin = await makeUser("admin", "admin@example.org");
   juror = await makeUser("juror", "jure@example.org");
   const [c] = await db.select().from(categories).where(eq(categories.number, 6));
   const noms = await db
@@ -46,11 +48,19 @@ beforeAll(async () => {
 }, 60_000);
 
 describe("droits", () => {
-  it("seul un Super Admin peut modifier, retirer ou rétablir", async () => {
+  it("ni un juré ni un administrateur ne peuvent modifier, retirer ou rétablir", async () => {
     const n = cat6.noms[0];
-    await expect(updateNominee(db, president, n.nomineeId, { displayName: "X Y", headline: null, organization: null, bio: null }, meta)).rejects.toBeInstanceOf(NomineeAdminError);
+    await expect(updateNominee(db, admin, n.nomineeId, { displayName: "X Y", headline: null, organization: null, bio: null }, meta)).rejects.toBeInstanceOf(NomineeAdminError);
     await expect(withdrawNomination(db, juror, n.id, "Motif suffisant", meta)).rejects.toBeInstanceOf(NomineeAdminError);
-    await expect(restoreNomination(db, president, n.id, meta)).rejects.toBeInstanceOf(NomineeAdminError);
+    await expect(restoreNomination(db, admin, n.id, meta)).rejects.toBeInstanceOf(NomineeAdminError);
+  });
+
+  it("les présidentes du jury peuvent retirer et rétablir une nomination", async () => {
+    const n = cat6.noms[2] ?? cat6.noms[1];
+    await withdrawNomination(db, president, n.id, "Essai par la présidente", meta);
+    expect((await loadEvaluationContext(db, president, 6, n.id))?.withdrawn).toMatchObject({ reason: "Essai par la présidente" });
+    await restoreNomination(db, president, n.id, meta);
+    expect((await loadEvaluationContext(db, juror, 6, n.id))?.withdrawn).toBeNull();
   });
 });
 

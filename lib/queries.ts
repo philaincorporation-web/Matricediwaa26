@@ -213,7 +213,7 @@ export async function getCategoryDetail(number: number) {
     .where(and(eq(nominations.categoryId, category.id), activeNomination()))
     .orderBy(asc(nominations.position));
 
-  // Nominations retirées : visibles des seuls Super Admins, pour pouvoir les rétablir.
+  // Nominations retirées : visibles de la seule direction (Super Admins, présidentes), pour pouvoir les rétablir.
   const withdrawn = can(user.role, "nominations.manage")
     ? await db
         .select({

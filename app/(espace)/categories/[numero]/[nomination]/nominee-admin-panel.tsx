@@ -7,7 +7,7 @@ const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeZon
 
 type Nominee = { id: string; displayName: string; headline: string | null; organization: string | null; bio: string | null };
 
-/** Gestion de la nomination, réservée aux Super Admins. */
+/** Gestion de la nomination, réservée aux Super Admins et aux présidentes du jury. */
 export function NomineeAdminPanel({
   nominationId,
   nominee,
@@ -57,7 +57,7 @@ export function NomineeAdminPanel({
 
   return (
     <section className="card p-5 text-sm">
-      <p className="eyebrow">Super Admin</p>
+      <p className="eyebrow">Direction du jury</p>
       <p className="mt-1 font-semibold">Gérer cette nomination</p>
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" onClick={() => editRef.current?.showModal()} className="btn btn-ghost !px-4 !py-2 text-xs">

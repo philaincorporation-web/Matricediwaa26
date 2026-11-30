@@ -1,5 +1,5 @@
 /**
- * Gestion des nominées par les Super Admins — sans dépendance à Next.js (testé sur PGlite).
+ * Gestion des nominées par les Super Admins et les présidentes du jury — sans dépendance à Next.js (testé sur PGlite).
  *
  * - Modifier les informations d'une nominée (nom affiché, profession, structure, présentation).
  *   La fiche est commune à toutes ses catégories. La clé d'origine (nom de la liste officielle) ne change pas :
@@ -23,7 +23,7 @@ export const WITHDRAW_REASON_MIN = 5;
 const FROZEN_STATUSES = ["results_validated", "results_published"];
 
 function assertCanManage(actor: Actor) {
-  if (!can(actor.role, "nominations.manage")) throw new NomineeAdminError("Seul un Super Admin peut gérer les nominées.");
+  if (!can(actor.role, "nominations.manage")) throw new NomineeAdminError("Seuls les Super Admins et les présidentes du jury peuvent gérer les nominées.");
 }
 
 const clean = (value: unknown, max: number, label: string) => {

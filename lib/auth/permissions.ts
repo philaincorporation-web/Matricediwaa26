@@ -28,8 +28,8 @@ export const PERMISSIONS = {
   "chat.use": EVERYONE,
   /** Vider le chat (tous les messages) : Super Admin uniquement. */
   "chat.clear": ["super_admin"],
-  /** Modifier les informations d'une nominée, retirer ou rétablir une nomination : Super Admin uniquement. */
-  "nominations.manage": ["super_admin"],
+  /** Modifier les informations d'une nominée, retirer ou rétablir une nomination : Super Admins et présidentes. */
+  "nominations.manage": DIRECTION,
   "campaign.manage": DIRECTION,
   "audit.view": DIRECTION,
   "results.view": DIRECTION,

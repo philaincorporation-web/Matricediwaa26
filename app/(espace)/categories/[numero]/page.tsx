@@ -102,7 +102,7 @@ async function Category({ params }: { params: Params }) {
       {withdrawn.length > 0 && (
         <section className="mt-8">
           <h2 className="text-sm font-semibold">Nominations retirées</h2>
-          <p className="mt-1 text-xs text-muted">Visibles des seuls Super Admins. Ouvrez-en une pour la rétablir.</p>
+          <p className="mt-1 text-xs text-muted">Visibles des seuls Super Admins et présidentes. Ouvrez-en une pour la rétablir.</p>
           <ul className="mt-3 divide-y divide-line rounded-2xl bg-card/60">
             {withdrawn.map((w) => (
               <li key={w.id} className="flex flex-wrap items-baseline justify-between gap-2 px-4 py-3 text-sm">
