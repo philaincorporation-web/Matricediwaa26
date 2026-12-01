@@ -17,7 +17,12 @@ export type PushSubscriptionInput = { endpoint: string; keys: { p256dh: string; 
 export class PushError extends Error {}
 
 /** Services push des navigateurs (Chrome/Android, Firefox, Safari/iOS, Edge/Windows). */
-const PUSH_HOSTS = [/(^|\.)googleapis\.com$/, /(^|\.)mozilla\.com$/, /(^|\.)push\.apple\.com$/, /(^|\.)notify\.windows\.com$/];
+const PUSH_HOSTS = [
+  /^(fcm|android)\.googleapis\.com$/,
+  /^updates\.push\.services\.mozilla\.com$/,
+  /(^|\.)push\.apple\.com$/,
+  /\.notify\.windows\.com$/,
+];
 const KEY = /^[A-Za-z0-9_-]+={0,2}$/;
 
 /** Au-delà, une notification n'est plus envoyée en push (elle reste visible dans l'application). */

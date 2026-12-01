@@ -5,8 +5,9 @@
  * - la direction (Super Admins, présidentes) voit toutes les catégories ;
  * - un membre du jury voit une catégorie seulement après y avoir soumis toutes ses évaluations :
  *   il ne peut plus être influencé ;
- * - pour un juré, la moyenne d'une nomination n'apparaît qu'à partir de TREND_MIN_EVALUATIONS évaluations reçues,
- *   pour qu'aucune note individuelle ne puisse être déduite.
+ * - pour un juré, la moyenne d'une nomination est calculée par paquets complets de TREND_MIN_EVALUATIONS évaluations,
+ *   dans l'ordre de soumission : elle ne bouge qu'à chaque nouveau paquet. Comparer deux relevés successifs
+ *   ne révèle donc jamais une note isolée, au mieux la moyenne de plusieurs.
  * - un Super Admin peut couper, membre par membre, l'accès aux tendances et à leur export Excel.
  * Même calcul que le dépouillement (moyenne des notes finales sur 100). Sans dépendance à Next.js.
  */
@@ -60,6 +61,39 @@ function rank(rows: TrendRow[]) {
   );
 }
 
+/**
+ * Moyennes vues par un juré : seulement sur les premiers paquets complets de TREND_MIN_EVALUATIONS évaluations
+ * (ordre de soumission). Une nouvelle évaluation ne change rien tant que son paquet n'est pas complet.
+ */
+async function batchedAverages(db: AnyDb, campaignId: string, nominationIds: string[]) {
+  const out = new Map<string, number>();
+  if (nominationIds.length === 0) return out;
+  const rows = await db
+    .select({ nominationId: evaluations.nominationId, total: evaluations.totalScore })
+    .from(evaluations)
+    .where(
+      and(
+        eq(evaluations.campaignId, campaignId),
+        inArray(evaluations.nominationId, nominationIds),
+        inArray(evaluations.status, [...SUBMITTED]),
+      ),
+    )
+    .orderBy(evaluations.submittedAt, evaluations.id);
+  const byNomination = new Map<string, number[]>();
+  for (const r of rows) {
+    if (r.total === null) continue;
+    const list = byNomination.get(r.nominationId) ?? [];
+    list.push(Number(r.total));
+    byNomination.set(r.nominationId, list);
+  }
+  for (const [id, totals] of byNomination) {
+    const kept = totals.slice(0, Math.floor(totals.length / TREND_MIN_EVALUATIONS) * TREND_MIN_EVALUATIONS);
+    if (kept.length === 0) continue;
+    out.set(id, Math.round((kept.reduce((s, t) => s + t, 0) / kept.length) * 100) / 100);
+  }
+  return out;
+}
+
 /** Réglages relus en base à chaque demande (jamais depuis la session) ; un Super Admin a toujours accès. */
 async function accessOf(db: AnyDb, actor: Actor) {
   if (actor.role === "super_admin") return { trends: true, export: true };
@@ -111,6 +145,7 @@ export async function getTrends(db: AnyDb, actor: Actor, now = new Date()): Prom
   }
 
   const visible = results.filter((c) => unlocked === null || unlocked.has(c.number));
+  const batched = full ? null : await batchedAverages(db, campaign.id, visible.flatMap((c) => c.nominations.map((n) => n.nominationId)));
   return {
     campaignName: campaign.name,
     full,
@@ -123,7 +158,7 @@ export async function getTrends(db: AnyDb, actor: Actor, now = new Date()): Prom
         nominee: n.nomineeName,
         submitted: n.submitted,
         expected: n.expected,
-        average: n.average !== null && (full || n.submitted >= TREND_MIN_EVALUATIONS) ? n.average : null,
+        average: batched ? (batched.get(n.nominationId) ?? null) : n.average,
         rank: null,
         tied: false,
       }));

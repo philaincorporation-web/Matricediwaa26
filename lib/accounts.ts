@@ -98,14 +98,20 @@ export async function createAccount(actor: SessionUser, input: z.infer<typeof ne
 export async function regenerateActivationLink(actor: SessionUser, userId: string) {
   assertCanManage(actor);
   return db.transaction(async (tx) => {
-    const [user] = await tx.select({ status: users.status }).from(users).where(eq(users.id, userId));
+    const [user] = await tx.select({ status: users.status, role: users.role }).from(users).where(eq(users.id, userId));
     if (!user) throw new AccountError("Compte introuvable.");
+    // Qui détient le lien choisit le mot de passe : même règle que pour toute autre action sur un Super Admin.
+    if (user.role === "super_admin" && !can(actor.role, "roles.grantSuperAdmin")) {
+      throw new AccountError("Seul un Super Admin peut envoyer un lien à un Super Admin.");
+    }
     if (user.status !== "invited") throw new AccountError("Ce compte est déjà activé.");
     const link = await issueActivationToken(tx, userId, actor.id);
     await audit({ actorId: actor.id, action: "account.activation_link_regenerated", entityType: "user", entityId: userId }, tx);
     return link;
   });
 }
+
+const INVALID_ACTIVATION = "Ce lien d'activation est invalide ou expiré.";
 
 /** Vérifie qu'un lien d'activation est valide, sans le consommer. */
 export async function findValidActivation(token: string) {
@@ -127,6 +133,8 @@ export async function findValidActivation(token: string) {
 }
 
 export async function activateAccount(token: string, password: string) {
+  // Lien vérifié avant le calcul (coûteux) du mot de passe : un lien inventé ne coûte presque rien au serveur.
+  if (!(await findValidActivation(token))) throw new AccountError(INVALID_ACTIVATION);
   const passwordHash = await hashPassword(password);
   return db.transaction(async (tx) => {
     // Consommation atomique : un lien ne sert qu'une fois, même en cas de double envoi.
@@ -142,7 +150,7 @@ export async function activateAccount(token: string, password: string) {
         ),
       )
       .returning({ userId: accountTokens.userId });
-    if (!consumed) throw new AccountError("Ce lien d'activation est invalide ou expiré.");
+    if (!consumed) throw new AccountError(INVALID_ACTIVATION);
 
     const [user] = await tx
       .update(users)
@@ -192,9 +200,16 @@ export async function setAccountStatus(
     if (target.role === "super_admin" && status !== "active") {
       await assertAnotherActiveSuperAdmin(tx, userId);
     }
-    // Réactivation d'un compte révoqué avant d'avoir été activé : il redevient « invité » (nouveau lien à envoyer).
-    const next = status === "active" && target.status === "revoked" && !target.passwordHash ? "invited" : status;
+    // Réactivation d'un compte jamais activé (sans mot de passe) : il redevient « invité », un nouveau lien est à envoyer.
+    const next = status === "active" && !target.passwordHash ? "invited" : status;
     await tx.update(users).set({ status: next }).where(eq(users.id, userId));
+    // Un compte suspendu, révoqué ou remis en invitation perd ses anciens liens : seul un nouveau lien pourra servir.
+    if (next !== "active") {
+      await tx
+        .update(accountTokens)
+        .set({ usedAt: new Date() })
+        .where(and(eq(accountTokens.userId, userId), isNull(accountTokens.usedAt)));
+    }
     await audit(
       { actorId: actor.id, action: `account.${status}`, entityType: "user", entityId: userId, metadata: { from: target.status, to: next } },
       tx,

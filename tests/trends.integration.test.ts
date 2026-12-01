@@ -150,3 +150,24 @@ describe("catégorie suivante", () => {
     expect(await nextCategoryHref(db, sa, 6)).toBeNull();
   });
 });
+
+describe("comparaison de deux relevés successifs", () => {
+  it("une nouvelle évaluation ne change la moyenne d'un juré qu'une fois son paquet de 3 complet", async () => {
+    const [c6] = await db.select().from(categories).where(eq(categories.number, 6));
+    const late = await Promise.all(["d", "e", "f"].map((x) => makeUser("juror", `jure-${x}@example.org`)));
+    await db.insert(juryAssignments).values(late.map((j) => ({ userId: j.id, categoryId: c6.id })));
+    const rowOf = async (who: Actor) => (await getTrends(db, who)).categories.find((c) => c.number === 6)!.rows.find((r) => r.nominationId === noms[0])!;
+
+    // 4e évaluation : la moyenne vue par un juré ne bouge pas, impossible d'en déduire la note du 4e.
+    await vote(late[0], noms[0], LOW);
+    expect(await rowOf(jurors[0])).toMatchObject({ submitted: 4, average: 100 });
+    // La direction voit la moyenne exacte.
+    expect((await rowOf(president)).average).toBe(85);
+
+    await vote(late[1], noms[0], LOW);
+    expect((await rowOf(jurors[0])).average).toBe(100);
+    // Paquet complet (6) : la moyenne change, sans isoler aucune note.
+    await vote(late[2], noms[0], LOW);
+    expect(await rowOf(jurors[0])).toMatchObject({ submitted: 6, average: 70 });
+  });
+});

@@ -1,4 +1,5 @@
 import { apiError, apiUser, isSameOrigin, json } from "@/lib/api";
+import { can } from "@/lib/auth/permissions";
 import { db } from "@/lib/db";
 import { addDocumentFile, DOCUMENT_MAX_BYTES, DocumentError } from "@/lib/document-admin-service";
 import { getRequestMeta } from "@/lib/request-meta";
@@ -15,6 +16,8 @@ export async function POST(request: Request, { params }: RouteContext<"/api/doss
   if (user instanceof Response) return user;
   const { nominationId } = await params;
   if (!UUID.test(nominationId)) return apiError(404, "Introuvable.");
+  // Refus avant toute lecture du fichier pour qui ne gère pas les nominations.
+  if (!can(user.role, "nominations.manage")) return apiError(403, "Seule la direction du jury peut ajouter une pièce.");
   // Refus avant lecture si l'envoi est manifestement trop lourd.
   if (Number(request.headers.get("content-length") ?? 0) > DOCUMENT_MAX_BYTES + 64_000) {
     return apiError(413, "Fichier trop lourd (4 Mo au maximum). Pour un fichier plus lourd, ajoutez plutôt un lien.");

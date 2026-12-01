@@ -14,7 +14,7 @@ export function TrendsView({ trends }: { trends: Trends }) {
           <p className="mt-1 text-muted">
             {trends.full
               ? "Toutes les catégories, d'après les évaluations soumises à ce jour. Ce ne sont pas les résultats officiels."
-              : `Les catégories où vous avez terminé vos évaluations. Une moyenne s'affiche à partir de ${TREND_MIN_EVALUATIONS} évaluations reçues. Ce ne sont pas les résultats officiels.`}
+              : `Les catégories où vous avez terminé vos évaluations. La moyenne se met à jour toutes les ${TREND_MIN_EVALUATIONS} évaluations reçues. Ce ne sont pas les résultats officiels.`}
           </p>
         </div>
         {trends.canExport && trends.categories.length > 0 && (

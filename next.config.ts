@@ -6,6 +6,16 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        // Aucune page de l'application ne peut être affichée dans le cadre d'un autre site.
+        source: "/:path*",
+        headers: [
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
+      },
+      {
         // Le service worker doit toujours être relu : une mise à jour s'applique dès la visite suivante.
         source: "/sw.js",
         headers: [

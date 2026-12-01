@@ -15,6 +15,7 @@ import { normalizeName } from "./data-integrity";
 import { auditLogs, campaigns, categories, juryAssignments, nominationDossiers, nominations, nominees, notifications, users } from "./db/schema";
 import { FICHE_FIELDS, FICHE_STATUSES, type FicheFieldKey } from "./fiche-fields";
 import { officialCode } from "./nomination-code";
+import { FROZEN_IDENTITY_MESSAGE, FROZEN_STATUSES, resultsFrozen } from "./results-freeze";
 import type { AnyDb } from "./db/types";
 import type { Actor, RequestMeta } from "./evaluation-service";
 
@@ -23,8 +24,6 @@ export class NomineeAdminError extends Error {}
 export const NOMINEE_LIMITS = { displayName: 160, headline: 200, organization: 200, bio: 4000 } as const;
 export const WITHDRAW_REASON_MIN = 5;
 
-/** Après validation des résultats, on ne retire ni ne rétablit plus rien : les résultats sont figés. */
-const FROZEN_STATUSES = ["results_validated", "results_published"];
 
 function assertCanManage(actor: Actor) {
   if (!can(actor.role, "nominations.manage")) throw new NomineeAdminError("Seuls les Super Admins et les présidentes du jury peuvent gérer les nominées.");
@@ -56,6 +55,7 @@ export async function updateNominee(db: AnyDb, actor: Actor, nomineeId: string, 
     if (!before) throw new NomineeAdminError("Nominée introuvable.");
     const changed = (Object.keys(values) as (keyof typeof values)[]).filter((k) => (before[k] ?? null) !== values[k]);
     if (changed.length === 0) return { changed: [] as string[] };
+    if (changed.includes("displayName") && (await resultsFrozen(tx))) throw new NomineeAdminError(FROZEN_IDENTITY_MESSAGE);
 
     await tx.update(nominees).set({ ...values, updatedAt: new Date() }).where(eq(nominees.id, nomineeId));
     await tx.insert(auditLogs).values({
@@ -273,6 +273,9 @@ export async function updateFiche(db: AnyDb, actor: Actor, nominationId: string,
       .innerJoin(nominees, eq(nominees.id, nominations.nomineeId))
       .where(eq(nominations.id, nominationId));
     if (!row) throw new NomineeAdminError("Nomination introuvable.");
+    if ((displayName !== row.name || (code && code !== row.code)) && (await resultsFrozen(tx))) {
+      throw new NomineeAdminError(FROZEN_IDENTITY_MESSAGE);
+    }
     const [existing] = await tx.select().from(nominationDossiers).where(eq(nominationDossiers.nominationId, nominationId));
 
     // Les rubriques hors formulaire (ex. « Autre nomination DIWAA 2026 ») sont conservées.

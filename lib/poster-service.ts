@@ -9,6 +9,7 @@ import { auditLogs, nominationPosters, nominations, nominees } from "./db/schema
 import type { AnyDb } from "./db/types";
 import type { Actor, RequestMeta } from "./evaluation-service";
 import { mergeCode, officialCode } from "./nomination-code";
+import { FROZEN_IDENTITY_MESSAGE, resultsFrozen } from "./results-freeze";
 import { MANUAL_POSTER_SOURCE, POSTER_MAX_BYTES, THUMB_MAX_BYTES } from "./poster-frame";
 
 export type PosterSize = "thumb" | "full";
@@ -64,6 +65,8 @@ export async function saveUploadedPoster(
     .innerJoin(nominees, eq(nominees.id, nominations.nomineeId))
     .where(eq(nominations.id, nominationId));
   if (!nomination) throw new PosterError("Nomination introuvable.");
+  const codeChanges = Boolean(code && mergeCode(nomination.code, code) !== nomination.code);
+  if (codeChanges && (await resultsFrozen(db))) throw new PosterError(FROZEN_IDENTITY_MESSAGE);
 
   const values = {
     thumb,

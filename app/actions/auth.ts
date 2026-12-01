@@ -7,7 +7,7 @@ import { AccountError, activateAccount, passwordSchema } from "@/lib/accounts";
 import { audit } from "@/lib/audit";
 import { HOME_PATH, LOGIN_PATH } from "@/lib/auth/constants";
 import { getDummyHash, verifyPassword } from "@/lib/auth/password";
-import { isLoginBlocked, recordLoginAttempt } from "@/lib/auth/rate-limit";
+import { ACTIVATION_KEY, ACTIVATION_LIMITS, markAttemptSucceeded, reserveAttempt } from "@/lib/auth/rate-limit";
 import { createSession, destroySession, getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
@@ -22,6 +22,7 @@ const loginSchema = z.object({
 });
 
 const GENERIC_LOGIN_ERROR = "Adresse e-mail ou mot de passe incorrect.";
+const TOO_MANY = "Trop de tentatives. Réessayez dans 15 minutes.";
 
 export async function login(_prev: FormState, formData: FormData): Promise<FormState> {
   const parsed = loginSchema.safeParse({ email: formData.get("email"), password: formData.get("password") });
@@ -29,9 +30,9 @@ export async function login(_prev: FormState, formData: FormData): Promise<FormS
   const { email, password } = parsed.data;
   const { ip } = await getRequestMeta();
 
-  if (await isLoginBlocked(email, ip)) {
-    return { error: "Trop de tentatives. Réessayez dans 15 minutes." };
-  }
+  // La tentative est comptée avant la vérification : des envois simultanés ne contournent pas la limite.
+  const attempt = await reserveAttempt(email, ip);
+  if (attempt === null) return { error: TOO_MANY };
 
   const [user] = await db
     .select({ id: users.id, passwordHash: users.passwordHash, status: users.status })
@@ -42,7 +43,7 @@ export async function login(_prev: FormState, formData: FormData): Promise<FormS
   // Vérification systématique (hash factice si compte inconnu) : temps de réponse constant.
   const valid = await verifyPassword(password, user?.passwordHash ?? (await getDummyHash()));
   const ok = Boolean(user) && valid && user!.status === "active";
-  await recordLoginAttempt(email, ip, ok);
+  if (ok) await markAttemptSucceeded(attempt);
 
   if (!ok) return { error: GENERIC_LOGIN_ERROR };
 
@@ -79,8 +80,13 @@ export async function activate(_prev: FormState, formData: FormData): Promise<Fo
   });
   if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors };
 
+  const { ip } = await getRequestMeta();
+  const attempt = await reserveAttempt(ACTIVATION_KEY, ip, ACTIVATION_LIMITS);
+  if (attempt === null) return { error: TOO_MANY };
+
   try {
     const userId = await activateAccount(parsed.data.token, parsed.data.password);
+    await markAttemptSucceeded(attempt);
     await createSession(userId);
   } catch (e) {
     if (e instanceof AccountError) return { error: e.message };

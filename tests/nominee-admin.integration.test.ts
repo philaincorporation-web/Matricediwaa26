@@ -8,7 +8,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as schema from "@/lib/db/schema";
 import { categoryProgress, loadEvaluationContext, saveEvaluation, setCampaignStatus, type Actor } from "@/lib/evaluation-service";
-import { addNomination, NomineeAdminError, restoreNomination, updateNominee, withdrawNomination } from "@/lib/nominee-admin-service";
+import { addNomination, NomineeAdminError, restoreNomination, updateFiche, updateNominee, withdrawNomination } from "@/lib/nominee-admin-service";
 import { listNotifications } from "@/lib/notification-service";
 import { importReferential } from "@/lib/referential";
 import { computeResults } from "@/lib/results-service";
@@ -134,6 +134,18 @@ describe("retrait et rétablissement", () => {
   it("plus rien ne change une fois les résultats validés", async () => {
     await db.update(campaigns).set({ status: "results_validated" });
     await expect(withdrawNomination(db, sa, cat6.noms[0].id, "Trop tard pour retirer", meta)).rejects.toThrow(/résultats sont validés/);
+    // Le classement figé doit garder les noms et codes validés.
+    const n = cat6.noms[0];
+    const [before] = await db.select().from(nominees).where(eq(nominees.id, n.nomineeId));
+    await expect(updateNominee(db, president, n.nomineeId, { displayName: "Nom Échangé", headline: null, organization: null, bio: null }, meta)).rejects.toThrow(/nom et le code/);
+    const fiche = { displayName: before.displayName, code: null, country: null, structure: null, domain: null, presentation: null, status: null, fields: {} };
+    await expect(updateFiche(db, president, n.id, { ...fiche, displayName: "Nom Échangé" }, meta)).rejects.toThrow(/nom et le code/);
+    await expect(updateFiche(db, sa, n.id, { ...fiche, code: "FACMA99" }, meta)).rejects.toThrow(/nom et le code/);
+    // Le reste de la fiche (profession, textes) reste modifiable.
+    await updateNominee(db, president, n.nomineeId, { displayName: before.displayName, headline: "Artiste", organization: null, bio: null }, meta);
+    await db.update(campaigns).set({ status: "results_published" });
+    await expect(updateNominee(db, sa, n.nomineeId, { displayName: "Nom Échangé", headline: null, organization: null, bio: null }, meta)).rejects.toThrow(/nom et le code/);
+    expect((await db.select().from(nominees).where(eq(nominees.id, n.nomineeId)))[0].displayName).toBe(before.displayName);
     await db.update(campaigns).set({ status: "open" });
     // Un retrait n'affecte que sa catégorie.
     const other = await db.select().from(nominations).where(and(eq(nominations.categoryId, cat6.id)));

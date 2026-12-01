@@ -7,7 +7,7 @@ import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import * as schema from "@/lib/db/schema";
 
-const { revoked } = vi.hoisted(() => ({ revoked: [] as string[] }));
+const { revoked, hashed } = vi.hoisted(() => ({ revoked: [] as string[], hashed: { count: 0 } }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
@@ -18,9 +18,14 @@ vi.mock("@/lib/db", async () => {
   return { db: drizzle(new PGlite(), { schema: s }) };
 });
 vi.mock("@/lib/request-meta", () => ({ getRequestMeta: async () => ({ ip: null }) }));
+vi.mock("@/lib/auth/password", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/password")>();
+  return { ...actual, hashPassword: async (p: string) => (hashed.count++, actual.hashPassword(p)) };
+});
 vi.mock("@/lib/auth/session", () => ({ revokeAllSessions: async (id: string) => void revoked.push(id) }));
 
-const { AccountError, DELETED_EMAIL_DOMAIN, deleteAccount, setAccountStatus } = await import("@/lib/accounts");
+const { AccountError, activateAccount, createAccount, DELETED_EMAIL_DOMAIN, deleteAccount, findValidActivation, regenerateActivationLink, setAccountStatus } =
+  await import("@/lib/accounts");
 const { importReferential } = await import("@/lib/referential");
 const { assignAllCategories, AssignmentError } = await import("@/lib/tracking-service");
 const db = (await import("@/lib/db")).db as unknown as import("drizzle-orm/pglite").PgliteDatabase<typeof schema>;
@@ -150,5 +155,45 @@ describe("réaffectation à toutes les catégories", () => {
     await expect(assignAllCategories(db, sa, admin.id, { ip: null })).rejects.toThrow(/votent/);
     const juror = await makeUser("juror", "jure-cat@example.org", "active");
     await expect(assignAllCategories(db, asActor(juror), juror.id, { ip: null })).rejects.toBeInstanceOf(AssignmentError);
+  });
+});
+
+describe("liens d'activation", () => {
+  const tokenOf = (link: string) => link.split("/activation/")[1];
+
+  it("une présidente ne peut pas envoyer de lien à un Super Admin pas encore activé", async () => {
+    const { userId, activationLink } = await createAccount(sa, { name: "Autre Admin", email: "sa-invite@example.org", role: "super_admin" });
+    await expect(regenerateActivationLink(president, userId)).rejects.toThrow(/Super Admin/);
+    // Le lien d'origine reste le seul valable ; un Super Admin peut en envoyer un nouveau.
+    expect(await findValidActivation(tokenOf(activationLink))).not.toBeNull();
+    expect(await regenerateActivationLink(sa, userId)).toMatch(/\/activation\//);
+    expect(await findValidActivation(tokenOf(activationLink))).toBeNull();
+  });
+
+  it("révoquer ou suspendre un compte invité annule son lien, même après réactivation", async () => {
+    const { userId, activationLink } = await createAccount(sa, { name: "Jure Invite", email: "jure-lien@example.org", role: "juror" });
+    const token = tokenOf(activationLink);
+    await setAccountStatus(president, userId, "revoked");
+    await setAccountStatus(president, userId, "active");
+    expect(await statusOf(userId)).toBe("invited");
+    expect(await findValidActivation(token)).toBeNull();
+    await expect(activateAccount(token, "mot-de-passe-solide")).rejects.toBeInstanceOf(AccountError);
+
+    // Un nouveau lien fonctionne ; une suspension l'annule aussi.
+    const fresh = tokenOf(await regenerateActivationLink(president, userId));
+    await setAccountStatus(president, userId, "suspended");
+    await setAccountStatus(president, userId, "active");
+    expect(await statusOf(userId)).toBe("invited");
+    expect(await findValidActivation(fresh)).toBeNull();
+
+    const last = tokenOf(await regenerateActivationLink(president, userId));
+    expect(await activateAccount(last, "mot-de-passe-solide")).toBe(userId);
+    expect(await statusOf(userId)).toBe("active");
+  });
+
+  it("un lien inventé est refusé sans calculer le mot de passe", async () => {
+    const before = hashed.count;
+    await expect(activateAccount("x".repeat(43), "mot-de-passe-solide")).rejects.toThrow(/invalide ou expiré/);
+    expect(hashed.count).toBe(before);
   });
 });

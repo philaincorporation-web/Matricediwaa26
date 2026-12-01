@@ -28,7 +28,7 @@ export async function trendsWorkbook(trends: Trends, viewer: string): Promise<Bu
     `Extrait le ${dateFormat.format(trends.generatedAt)} par ${viewer}. Document confidentiel : ce ne sont pas les résultats officiels.`,
     trends.full
       ? "Toutes les catégories. Moyenne des notes finales sur 100 des évaluations soumises à ce jour."
-      : `Catégories où vous avez terminé vos évaluations. Moyenne affichée à partir de ${TREND_MIN_EVALUATIONS} évaluations reçues.`,
+      : `Catégories où vous avez terminé vos évaluations. Moyenne mise à jour toutes les ${TREND_MIN_EVALUATIONS} évaluations reçues.`,
   ];
 
   /* Synthèse */

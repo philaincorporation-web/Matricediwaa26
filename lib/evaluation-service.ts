@@ -256,7 +256,9 @@ export async function saveEvaluation(db: AnyDb, actor: Actor, input: SaveInput, 
       .from(nominations)
       .innerJoin(categories, eq(categories.id, nominations.categoryId))
       .innerJoin(campaigns, eq(campaigns.id, categories.campaignId))
-      .where(and(eq(nominations.id, input.nominationId), activeNomination()));
+      .where(and(eq(nominations.id, input.nominationId), activeNomination()))
+      // Verrou partagé : une clôture du vote attend la fin de cet enregistrement (et inversement).
+      .for("share", { of: campaigns });
     if (!ctx || !(await isAssigned(tx, actor.id, ctx.category.id))) {
       throw new EvaluationError("Nomination introuvable.");
     }
