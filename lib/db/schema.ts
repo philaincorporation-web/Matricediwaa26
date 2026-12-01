@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigint,
   bigserial,
   customType,
@@ -604,6 +605,33 @@ export const chatMessages = pgTable(
   (t) => [
     index("chat_messages_room_idx").on(t.roomId, t.seq),
     check("chat_messages_length", sql`char_length(${t.body}) between 1 and 4000`),
+  ],
+);
+
+/**
+ * Discussion du jury sur une nomination : commentaires partagés entre les jurés de la catégorie,
+ * avec réponses (un seul niveau). Distinct du commentaire privé joint à chaque évaluation.
+ */
+export const nominationComments = pgTable(
+  "nomination_comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    nominationId: uuid("nomination_id")
+      .notNull()
+      .references(() => nominations.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id")
+      .notNull()
+      .references(() => users.id),
+    /** Commentaire auquel celui-ci répond (toujours un commentaire de premier niveau). */
+    parentId: uuid("parent_id").references((): AnyPgColumn => nominationComments.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+    /** Retiré par son auteur ou par la direction : le texte n'est plus affiché, les réponses restent. */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("nomination_comments_nomination_idx").on(t.nominationId, t.createdAt),
+    check("nomination_comments_length", sql`char_length(${t.body}) between 1 and 2000`),
   ],
 );
 

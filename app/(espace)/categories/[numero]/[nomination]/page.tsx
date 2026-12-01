@@ -18,6 +18,8 @@ import { posterUrls } from "@/lib/poster-service";
 import { DocumentManager } from "./document-manager";
 import { DossierPanel } from "./dossier-panel";
 import { EvaluationForm } from "./evaluation-form";
+import { DiscussionPanel } from "./discussion-panel";
+import { COMMENT_BODY_MAX, getDiscussion } from "@/lib/comment-service";
 import { NomineeAdminPanel } from "./nominee-admin-panel";
 import { RecusalPanel } from "./recusal-panel";
 
@@ -61,6 +63,7 @@ async function Evaluation({ params }: { params: Params }) {
     nextCategoryHref(db, user, category.number),
     isJuror ? jurorCategoryProgress(db, user, category.id) : null,
   ]);
+  const discussion = await getDiscussion(db, user, ctx.nominationId);
   const group = groupOf(category);
   // Repères pour le juré : famille en cours, avancement dans la catégorie, étape suivante.
   const journey = {
@@ -247,6 +250,36 @@ async function Evaluation({ params }: { params: Params }) {
           journey={journey}
           commentMax={COMMENT_MAX}
         />
+        {discussion && (
+          <DiscussionPanel
+            // Rechargé quand l'évaluation est soumise : la discussion s'ouvre alors.
+            key={`${ctx.nominationId}-${ctx.evaluation?.status ?? "none"}`}
+            nominationId={ctx.nominationId}
+            max={COMMENT_BODY_MAX}
+            discussion={{
+              canRead: discussion.access.canRead,
+              canPost: discussion.access.canPost,
+              reason: discussion.access.reason,
+              total: discussion.total,
+              threads: discussion.threads.map((t) => ({
+                id: t.id,
+                author: t.author,
+                body: t.body,
+                createdAt: t.createdAt.toISOString(),
+                mine: t.mine,
+                canDelete: t.canDelete,
+                replies: t.replies.map((r) => ({
+                  id: r.id,
+                  author: r.author,
+                  body: r.body,
+                  createdAt: r.createdAt.toISOString(),
+                  mine: r.mine,
+                  canDelete: r.canDelete,
+                })),
+              })),
+            }}
+          />
+        )}
         </div>
       </div>
     </>

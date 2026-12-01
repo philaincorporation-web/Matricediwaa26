@@ -208,9 +208,12 @@ export function EvaluationForm({
       {!readOnlyForStaff && (
         <div className="card p-5">
           <label htmlFor="comment" className="text-sm font-semibold">
-            Commentaire <span className="font-normal text-muted">(facultatif)</span>
+            Commentaire privé <span className="font-normal text-muted">(facultatif)</span>
           </label>
-          <p className="text-xs text-muted">Visible uniquement par vous, puis par l&apos;organisation lors du dépouillement.</p>
+          <p className="text-xs text-muted">
+            Visible uniquement par vous, puis par l&apos;organisation lors du dépouillement. Pour échanger avec les autres membres du jury,
+            utilisez la discussion plus bas.
+          </p>
           <textarea
             id="comment"
             name="comment"
