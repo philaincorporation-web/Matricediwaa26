@@ -89,6 +89,7 @@ async function Members() {
                     role={m.role}
                     canGrantSuperAdmin={can(actor.role, "roles.grantSuperAdmin")}
                     missingCategories={isVotingRole(m.role) ? Math.max(totalCategories - m.assignedCategories, 0) : 0}
+                    isSelf={m.id === actor.id}
                   />
                 )}
               </li>

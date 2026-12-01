@@ -13,6 +13,7 @@ export const LOGIN_LIMITS: AttemptLimits = { perKey: 5, perIp: 20, withoutIp: 50
 /** Activation : la clé est commune à tous les liens, c'est donc un plafond global. */
 export const ACTIVATION_LIMITS: AttemptLimits = { perKey: 200, perIp: 20, withoutIp: 50 };
 export const ACTIVATION_KEY = "(lien d'activation)";
+export const RESET_KEY = "(nouveau mot de passe)";
 
 /**
  * Réserve une tentative AVANT le calcul coûteux du mot de passe. Comptage et réservation se font sous verrou

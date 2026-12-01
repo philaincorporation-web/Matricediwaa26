@@ -24,8 +24,19 @@ vi.mock("@/lib/auth/password", async (importOriginal) => {
 });
 vi.mock("@/lib/auth/session", () => ({ revokeAllSessions: async (id: string) => void revoked.push(id) }));
 
-const { AccountError, activateAccount, createAccount, DELETED_EMAIL_DOMAIN, deleteAccount, findValidActivation, regenerateActivationLink, setAccountStatus } =
-  await import("@/lib/accounts");
+const {
+  AccountError,
+  activateAccount,
+  createAccount,
+  createPasswordResetLink,
+  DELETED_EMAIL_DOMAIN,
+  deleteAccount,
+  findValidActivation,
+  findValidReset,
+  regenerateActivationLink,
+  resetPassword,
+  setAccountStatus,
+} = await import("@/lib/accounts");
 const { importReferential } = await import("@/lib/referential");
 const { assignAllCategories, AssignmentError } = await import("@/lib/tracking-service");
 const db = (await import("@/lib/db")).db as unknown as import("drizzle-orm/pglite").PgliteDatabase<typeof schema>;
@@ -195,5 +206,47 @@ describe("liens d'activation", () => {
     const before = hashed.count;
     await expect(activateAccount("x".repeat(43), "mot-de-passe-solide")).rejects.toThrow(/invalide ou expiré/);
     expect(hashed.count).toBe(before);
+  });
+});
+
+describe("réinitialisation du mot de passe", () => {
+  const tokenOf = (link: string) => link.split("/nouveau-mot-de-passe/")[1];
+
+  it("crée un lien, enregistre le nouveau mot de passe et ferme les anciennes sessions", async () => {
+    const juror = await makeUser("juror", "oubli@example.org", "active");
+    const link = await createPasswordResetLink(president, juror.id);
+    const token = tokenOf(link);
+    expect(await findValidReset(token)).toMatchObject({ userId: juror.id });
+
+    const before = (await db.select().from(users).where(eq(users.id, juror.id)))[0].passwordHash;
+    expect(await resetPassword(token, "nouveau-mot-de-passe-1")).toBe(juror.id);
+    const after = (await db.select().from(users).where(eq(users.id, juror.id)))[0].passwordHash;
+    expect(after).not.toBe(before);
+    expect(revoked).toContain(juror.id);
+    // Usage unique.
+    await expect(resetPassword(token, "encore-un-autre-mdp")).rejects.toThrow(/ne fonctionne plus/);
+    // Un lien d'activation ne sert pas à réinitialiser, et inversement.
+    await expect(activateAccount(token, "nouveau-mot-de-passe-1")).rejects.toBeInstanceOf(AccountError);
+  });
+
+  it("refuse : son propre compte, un Super Admin pour une présidente, un compte non activé ou suspendu", async () => {
+    await expect(createPasswordResetLink(sa, sa.id)).rejects.toThrow(/propre mot de passe/);
+    const otherSa = await makeUser("super_admin", "sa-oubli@example.org", "active");
+    await expect(createPasswordResetLink(president, otherSa.id)).rejects.toThrow(/Super Admin/);
+    expect(await createPasswordResetLink(sa, otherSa.id)).toMatch(/nouveau-mot-de-passe/);
+
+    const invited = await makeUser("juror", "pas-active@example.org", "invited", false);
+    await expect(createPasswordResetLink(sa, invited.id)).rejects.toThrow(/lien d'activation/);
+    const suspended = await makeUser("juror", "suspendu@example.org", "suspended");
+    await expect(createPasswordResetLink(sa, suspended.id)).rejects.toThrow(/Réactivez/);
+  });
+
+  it("suspendre le compte annule le lien de réinitialisation", async () => {
+    const juror = await makeUser("juror", "oubli2@example.org", "active");
+    const token = tokenOf(await createPasswordResetLink(sa, juror.id));
+    await setAccountStatus(sa, juror.id, "suspended");
+    await setAccountStatus(sa, juror.id, "active");
+    expect(await findValidReset(token)).toBeNull();
+    await expect(resetPassword(token, "nouveau-mot-de-passe-2")).rejects.toBeInstanceOf(AccountError);
   });
 });

@@ -3,11 +3,11 @@
 import { eq, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { AccountError, activateAccount, passwordSchema } from "@/lib/accounts";
+import { AccountError, activateAccount, passwordSchema, resetPassword } from "@/lib/accounts";
 import { audit } from "@/lib/audit";
 import { HOME_PATH, LOGIN_PATH } from "@/lib/auth/constants";
 import { getDummyHash, verifyPassword } from "@/lib/auth/password";
-import { ACTIVATION_KEY, ACTIVATION_LIMITS, markAttemptSucceeded, reserveAttempt } from "@/lib/auth/rate-limit";
+import { ACTIVATION_KEY, ACTIVATION_LIMITS, markAttemptSucceeded, RESET_KEY, reserveAttempt } from "@/lib/auth/rate-limit";
 import { createSession, destroySession, getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
@@ -90,6 +90,30 @@ export async function activate(_prev: FormState, formData: FormData): Promise<Fo
 
   try {
     const userId = await activateAccount(parsed.data.token, parsed.data.password);
+    await markAttemptSucceeded(attempt);
+    await createSession(userId);
+  } catch (e) {
+    if (e instanceof AccountError) return { error: e.message };
+    throw e;
+  }
+  redirect(HOME_PATH);
+}
+
+/** Nouveau mot de passe choisi depuis le lien transmis par l'organisation. */
+export async function resetPasswordAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const parsed = activationSchema.safeParse({
+    token: formData.get("token"),
+    password: formData.get("password"),
+    confirm: formData.get("confirm"),
+  });
+  if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors };
+
+  const { ip } = await getRequestMeta();
+  const attempt = await reserveAttempt(RESET_KEY, ip, ACTIVATION_LIMITS);
+  if (attempt === null) return { error: TOO_MANY };
+
+  try {
+    const userId = await resetPassword(parsed.data.token, parsed.data.password);
     await markAttemptSucceeded(attempt);
     await createSession(userId);
   } catch (e) {

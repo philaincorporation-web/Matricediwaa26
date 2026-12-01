@@ -2,7 +2,16 @@
 
 import { refresh } from "next/cache";
 import { z } from "zod";
-import { AccountError, changeRole, createAccount, deleteAccount, newAccountSchema, regenerateActivationLink, setAccountStatus } from "@/lib/accounts";
+import {
+  AccountError,
+  changeRole,
+  createAccount,
+  createPasswordResetLink,
+  deleteAccount,
+  newAccountSchema,
+  regenerateActivationLink,
+  setAccountStatus,
+} from "@/lib/accounts";
 import { isVotingRole } from "@/lib/auth/permissions";
 import { requirePermission } from "@/lib/auth/session";
 import { db } from "@/lib/db";
@@ -38,7 +47,7 @@ export async function createMember(_prev: MemberFormState, formData: FormData): 
   }
 }
 
-export type RowActionState = { error?: string; activationLink?: string; deleted?: string } | undefined;
+export type RowActionState = { error?: string; activationLink?: string; resetLink?: string; deleted?: string } | undefined;
 
 const idSchema = z.uuid();
 
@@ -75,6 +84,9 @@ export async function memberAction(_prev: RowActionState, formData: FormData): P
       case "link":
         refresh();
         return { activationLink: await regenerateActivationLink(actor, userId.data) };
+      case "reset_password":
+        refresh();
+        return { resetLink: await createPasswordResetLink(actor, userId.data) };
       case "role": {
         const role = z.enum(userRole.enumValues).safeParse(formData.get("role"));
         if (!role.success) return { error: "Rôle invalide." };

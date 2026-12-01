@@ -94,16 +94,17 @@ export function CreateMemberForm({ canGrantSuperAdmin }: { canGrantSuperAdmin: b
   );
 }
 
-function ActivationLink({ name, link }: { name?: string; link: string }) {
+function ActivationLink({ name, link, reset = false }: { name?: string; link: string; reset?: boolean }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="bg-success/10 space-y-2 rounded-xl p-3 text-sm">
       <p className="text-success font-semibold">
-        {name ? `Compte créé pour ${name}.` : "Nouveau lien généré."}
+        {reset ? "Lien de nouveau mot de passe créé." : name ? `Compte créé pour ${name}.` : "Nouveau lien généré."}
       </p>
       <p className="text-ink text-xs">
-        Envoyez ce lien à la personne par un moyen sûr. Il est valable 72 heures et ne
-        s&apos;affichera plus.
+        {reset
+          ? "Envoyez ce lien à la personne par un moyen sûr (WhatsApp, SMS…). Il sert une seule fois, reste valable 24 heures et ne s'affichera plus. Son ancien mot de passe reste valable tant qu'elle n'a pas choisi le nouveau."
+          : "Envoyez ce lien à la personne par un moyen sûr. Il est valable 72 heures et ne s'affichera plus."}
       </p>
       <div className="flex gap-2">
         <input
@@ -134,6 +135,7 @@ export function MemberActions({
   role,
   canGrantSuperAdmin,
   missingCategories,
+  isSelf = false,
 }: {
   userId: string;
   name: string;
@@ -142,6 +144,8 @@ export function MemberActions({
   canGrantSuperAdmin: boolean;
   /** Catégories qui ne lui sont pas encore confiées (0 si le membre ne vote pas). */
   missingCategories: number;
+  /** Son propre compte : pas de réinitialisation depuis cette liste. */
+  isSelf?: boolean;
 }) {
   const [state, action, pending] = useActionState(memberAction, undefined);
 
@@ -161,6 +165,19 @@ export function MemberActions({
             className="btn btn-ghost !px-3 !py-1.5 text-xs"
           >
             Nouveau lien
+          </button>
+        )}
+        {status === "active" && !isSelf && (
+          <button
+            name="intent"
+            value="reset_password"
+            disabled={pending}
+            onClick={confirmThen(
+              `Créer un lien pour que ${name} choisisse un nouveau mot de passe ? Vous devrez lui transmettre ce lien.`,
+            )}
+            className="btn btn-ghost !px-3 !py-1.5 text-xs"
+          >
+            Réinitialiser le mot de passe
           </button>
         )}
         {status === "active" && (
@@ -274,6 +291,7 @@ Impossible si elle a déjà soumis des évaluations : révoquez plutôt le compt
       </form>
       {state?.error && <p className="text-danger text-xs font-medium">{state.error}</p>}
       {state?.activationLink && <ActivationLink link={state.activationLink} />}
+      {state?.resetLink && <ActivationLink link={state.resetLink} reset />}
     </div>
   );
 }

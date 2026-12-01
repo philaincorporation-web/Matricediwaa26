@@ -53,7 +53,11 @@ async function appOrigin() {
   return `${proto}://${host}`;
 }
 
-async function issueActivationToken(tx: Tx, userId: string, createdBy: string | null) {
+/** Lien de réinitialisation du mot de passe : valable 24 h, à usage unique. */
+export const RESET_TTL_MS = 24 * 60 * 60 * 1000;
+export const RESET_PATH = "/nouveau-mot-de-passe";
+
+async function issueToken(tx: Tx, userId: string, createdBy: string | null, purpose: "activation" | "password_reset") {
   // Un seul lien valide à la fois : les précédents sont invalidés.
   await tx
     .update(accountTokens)
@@ -63,12 +67,14 @@ async function issueActivationToken(tx: Tx, userId: string, createdBy: string | 
   await tx.insert(accountTokens).values({
     tokenHash: hashToken(token),
     userId,
-    purpose: "activation",
-    expiresAt: new Date(Date.now() + ACTIVATION_TTL_MS),
+    purpose,
+    expiresAt: new Date(Date.now() + (purpose === "activation" ? ACTIVATION_TTL_MS : RESET_TTL_MS)),
     createdBy,
   });
-  return `${await appOrigin()}/activation/${token}`;
+  return `${await appOrigin()}${purpose === "activation" ? "/activation" : RESET_PATH}/${token}`;
 }
+
+const issueActivationToken = (tx: Tx, userId: string, createdBy: string | null) => issueToken(tx, userId, createdBy, "activation");
 
 function assertCanManage(actor: SessionUser) {
   if (!can(actor.role, "accounts.manage")) throw new AccountError("Accès refusé.");
@@ -168,6 +174,90 @@ export async function activateAccount(token: string, password: string) {
     await audit({ actorId: user.id, action: "account.activated", entityType: "user", entityId: user.id }, tx);
     return user.id;
   });
+}
+
+/* ───────────── Mot de passe oublié (lien créé par l'organisation) ───────────── */
+
+/**
+ * Crée un lien pour choisir un nouveau mot de passe, à transmettre à la personne.
+ * Compte actif uniquement (un compte suspendu ou révoqué doit d'abord être réactivé).
+ */
+export async function createPasswordResetLink(actor: SessionUser, userId: string) {
+  assertCanManage(actor);
+  if (userId === actor.id) throw new AccountError("Vous ne pouvez pas réinitialiser votre propre mot de passe : demandez-le à un autre membre de la direction.");
+  return db.transaction(async (tx) => {
+    const [user] = await tx
+      .select({ status: users.status, role: users.role, hasPassword: sql<boolean>`${users.passwordHash} is not null` })
+      .from(users)
+      .where(eq(users.id, userId))
+      .for("update");
+    if (!user) throw new AccountError("Compte introuvable.");
+    // Qui détient le lien choisit le mot de passe : même règle que pour toute action sur un Super Admin.
+    if (user.role === "super_admin" && !can(actor.role, "roles.grantSuperAdmin")) {
+      throw new AccountError("Seul un Super Admin peut réinitialiser le mot de passe d'un Super Admin.");
+    }
+    if (user.status === "invited" || !user.hasPassword) {
+      throw new AccountError("Ce compte n'a pas encore été activé : envoyez plutôt un nouveau lien d'activation.");
+    }
+    if (user.status !== "active") throw new AccountError("Réactivez d'abord ce compte, puis réinitialisez son mot de passe.");
+    const link = await issueToken(tx, userId, actor.id, "password_reset");
+    await audit({ actorId: actor.id, action: "account.password_reset_link", entityType: "user", entityId: userId }, tx);
+    return link;
+  });
+}
+
+/** Lien de réinitialisation encore valable, sans le consommer. */
+export async function findValidReset(token: string) {
+  const [row] = await db
+    .select({ userId: users.id, name: users.name, email: users.email })
+    .from(accountTokens)
+    .innerJoin(users, eq(users.id, accountTokens.userId))
+    .where(
+      and(
+        eq(accountTokens.tokenHash, hashToken(token)),
+        eq(accountTokens.purpose, "password_reset"),
+        isNull(accountTokens.usedAt),
+        gt(accountTokens.expiresAt, new Date()),
+        eq(users.status, "active"),
+      ),
+    )
+    .limit(1);
+  return row ?? null;
+}
+
+const INVALID_RESET = "Ce lien ne fonctionne plus : il a déjà servi ou il a expiré.";
+
+/** Enregistre le nouveau mot de passe et ferme toutes les sessions ouvertes du compte. */
+export async function resetPassword(token: string, password: string) {
+  // Lien vérifié avant le calcul (coûteux) du mot de passe.
+  if (!(await findValidReset(token))) throw new AccountError(INVALID_RESET);
+  const passwordHash = await hashPassword(password);
+  const userId = await db.transaction(async (tx) => {
+    const [consumed] = await tx
+      .update(accountTokens)
+      .set({ usedAt: new Date() })
+      .where(
+        and(
+          eq(accountTokens.tokenHash, hashToken(token)),
+          eq(accountTokens.purpose, "password_reset"),
+          isNull(accountTokens.usedAt),
+          gt(accountTokens.expiresAt, new Date()),
+        ),
+      )
+      .returning({ userId: accountTokens.userId });
+    if (!consumed) throw new AccountError(INVALID_RESET);
+    const [user] = await tx
+      .update(users)
+      .set({ passwordHash })
+      .where(and(eq(users.id, consumed.userId), eq(users.status, "active")))
+      .returning({ id: users.id });
+    if (!user) throw new AccountError(INVALID_RESET);
+    await audit({ actorId: user.id, action: "account.password_reset", entityType: "user", entityId: user.id }, tx);
+    return user.id;
+  });
+  // Les anciennes sessions (un autre appareil, une personne qui connaissait l'ancien mot de passe) sont fermées.
+  await revokeAllSessions(userId);
+  return userId;
 }
 
 /** Garde : il doit toujours rester au moins un Super Admin actif en dehors de `userId`. */

@@ -36,6 +36,9 @@ export function LoginForm() {
       <p className="text-center text-xs text-muted">
         Pas encore de compte ? L&apos;organisation vous enverra un lien pour créer votre accès.
       </p>
+      <p className="text-center text-xs text-muted">
+        Mot de passe oublié ? Demandez à l&apos;organisation un lien pour en choisir un nouveau.
+      </p>
     </form>
   );
 }
