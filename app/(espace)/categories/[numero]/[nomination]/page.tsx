@@ -10,7 +10,8 @@ import { FICHE_FIELDS } from "@/lib/fiche-fields";
 import { officialCode } from "@/lib/nomination-code";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { accessMessage, COMMENT_MAX, loadEvaluationContext, nextCategoryHref } from "@/lib/evaluation-service";
+import { accessMessage, COMMENT_MAX, jurorCategoryProgress, loadEvaluationContext, nextCategoryHref } from "@/lib/evaluation-service";
+import { GROUP_LABELS, groupOf } from "@/lib/scoring/matrix";
 import { ownRecusal, RECUSAL_REASON_MAX, RECUSAL_REASON_MIN } from "@/lib/recusal-service";
 import { consultationSummary, getDossier } from "@/lib/dossier-service";
 import { posterUrls } from "@/lib/poster-service";
@@ -54,11 +55,23 @@ async function Evaluation({ params }: { params: Params }) {
   const categoryLabel = `Catégorie ${String(category.number).padStart(2, "0")}`;
   // Jurés et présidentes votent : grille de saisie et récusation.
   const isJuror = isVotingRole(user.role);
-  const [recusal, dossier, nextCategory] = await Promise.all([
+  const [recusal, dossier, nextCategory, progress] = await Promise.all([
     isJuror ? ownRecusal(db, user, ctx.nominationId) : null,
     getDossier(db, user, ctx.nominationId),
     nextCategoryHref(db, user, category.number),
+    isJuror ? jurorCategoryProgress(db, user, category.id) : null,
   ]);
+  const group = groupOf(category);
+  // Repères pour le juré : famille en cours, avancement dans la catégorie, étape suivante.
+  const journey = {
+    group: GROUP_LABELS[group],
+    category: category.number,
+    done: progress?.done ?? 0,
+    total: progress?.total ?? 0,
+    next: nextCategory
+      ? { number: nextCategory.number, name: nextCategory.name, group: GROUP_LABELS[nextCategory.group], sameGroup: nextCategory.group === group }
+      : null,
+  };
   const consultation = consultationSummary(dossier);
   const evaluationStatus = ctx.evaluation?.status ?? null;
   const canDeclareRecusal =
@@ -231,6 +244,7 @@ async function Evaluation({ params }: { params: Params }) {
           readOnlyForStaff={!isJuror}
           nextHref={ctx.next ? `/categories/${category.number}/${ctx.next.id}` : `/categories/${category.number}`}
           nextCategoryHref={nextCategory?.href ?? null}
+          journey={journey}
           commentMax={COMMENT_MAX}
         />
         </div>

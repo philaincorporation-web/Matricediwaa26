@@ -9,7 +9,7 @@ import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { getNominationCounting, ResultsError } from "@/lib/results-service";
 import { formatPoints } from "@/lib/scoring/compute";
-import { OFFICIAL_CRITERIA } from "@/lib/scoring/matrix";
+import { criteriaForGroup, groupOf } from "@/lib/scoring/matrix";
 
 export const metadata: Metadata = { title: "Détail du dépouillement" };
 
@@ -41,10 +41,12 @@ async function Detail({ params }: { params: PageProps<"/admin/depouillement/[nom
   const detail = d;
 
   const n = d.evaluations.length;
+  // Grille de la famille de la catégorie (pondérations et intitulés).
+  const grid = criteriaForGroup(groupOf(d.category));
   const avg = (pick: (e: (typeof detail.evaluations)[number]) => number | undefined) =>
     n === 0 ? null : detail.evaluations.reduce((s, e) => s + (pick(e) ?? 0), 0) / n;
   const labelOf = (code: string) =>
-    code === "specific" && detail.category.specificLabel ? detail.category.specificLabel : OFFICIAL_CRITERIA.find((c) => c.code === code)!.label;
+    code === "specific" && detail.category.specificLabel ? detail.category.specificLabel : grid.find((c) => c.code === code)!.label;
 
   return (
     <>
@@ -69,7 +71,7 @@ async function Detail({ params }: { params: PageProps<"/admin/depouillement/[nom
               <thead>
                 <tr className="text-left text-xs font-semibold uppercase tracking-wider text-muted">
                   <th scope="col" className="px-5 py-3">Juré</th>
-                  {OFFICIAL_CRITERIA.map((c) => (
+                  {grid.map((c) => (
                     <th key={c.code} scope="col" className="px-2 py-3 text-center">
                       <span className="block normal-case tracking-normal">{labelOf(c.code)}</span>
                       <span className="font-normal">{c.weight} %</span>
@@ -89,7 +91,7 @@ async function Detail({ params }: { params: PageProps<"/admin/depouillement/[nom
                       </span>
                       {e.comment && <span className="mt-1 block max-w-64 text-xs font-normal italic text-muted">« {e.comment} »</span>}
                     </th>
-                    {OFFICIAL_CRITERIA.map((c) => {
+                    {grid.map((c) => {
                       const s = e.scores[c.code];
                       return (
                         <td key={c.code} className="px-2 py-3 text-center tabular-nums">
@@ -111,7 +113,7 @@ async function Detail({ params }: { params: PageProps<"/admin/depouillement/[nom
               <tfoot>
                 <tr className="border-t-2 border-ink/20 bg-ground font-semibold">
                   <th scope="row" className="px-5 py-3 text-left">Moyenne ({n})</th>
-                  {OFFICIAL_CRITERIA.map((c) => (
+                  {grid.map((c) => (
                     <td key={c.code} className="px-2 py-3 text-center tabular-nums">
                       {formatPoints(avg((e) => e.scores[c.code]?.weighted) ?? 0)} pts
                     </td>

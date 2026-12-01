@@ -17,6 +17,42 @@ const STATUS_PILL: Record<Status, { label: string; className: string }> = {
   resubmitted: { label: "Corrigée et resoumise", className: "bg-success/10 text-success" },
 };
 
+export type Journey = {
+  /** Famille de la catégorie en cours : Structure, Technique ou Influence. */
+  group: string;
+  category: number;
+  /** Nominations soumises par le juré dans cette catégorie, sur celles qu'il doit noter. */
+  done: number;
+  total: number;
+  next: { number: number; name: string; group: string; sameGroup: boolean } | null;
+};
+
+const pad = (n: number) => String(n).padStart(2, "0");
+
+/** Message affiché après une soumission : où en est le juré, et ce qui l'attend. */
+function journeyMessage(j: Journey): { title: string; text: string } {
+  const remaining = Math.max(0, j.total - j.done);
+  if (remaining > 0) {
+    return {
+      title: `Famille ${j.group} · Catégorie ${pad(j.category)}`,
+      text: `Évaluation enregistrée. Il vous reste ${remaining} nomination${remaining > 1 ? "s" : ""} à noter dans cette catégorie.`,
+    };
+  }
+  if (!j.next) {
+    return { title: `Catégorie ${pad(j.category)} terminée`, text: "Toutes vos catégories sont notées. Merci pour votre travail !" };
+  }
+  if (j.next.sameGroup) {
+    return {
+      title: `Catégorie ${pad(j.category)} terminée`,
+      text: `Vous restez dans la famille ${j.group}. Suite : catégorie ${pad(j.next.number)}, ${j.next.name}.`,
+    };
+  }
+  return {
+    title: `Catégorie ${pad(j.category)} terminée · nouvelle famille`,
+    text: `Vous quittez la famille ${j.group} et passez à la famille ${j.next.group}, avec la catégorie ${pad(j.next.number)} : ${j.next.name}. Les pondérations changent.`,
+  };
+}
+
 const dateFormat = new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Africa/Libreville" });
 
 export function EvaluationForm({
@@ -32,6 +68,7 @@ export function EvaluationForm({
   readOnlyForStaff,
   nextHref,
   nextCategoryHref,
+  journey,
   commentMax,
   consultation,
 }: {
@@ -48,6 +85,7 @@ export function EvaluationForm({
   nextHref: string;
   /** Première nomination à noter dans la catégorie suivante du juré ; null s'il n'y en a plus. */
   nextCategoryHref: string | null;
+  journey: Journey;
   commentMax: number;
   /** Consultation du dossier : recommandée, jamais bloquante. */
   consultation: { available: boolean; total: number; opened: number; ficheOpened: boolean; consulted: boolean };
@@ -77,6 +115,9 @@ export function EvaluationForm({
   }, [dirty]);
 
   const pill = STATUS_PILL[status];
+  const categoryDone = journey.total > 0 && journey.done >= journey.total;
+  const changesGroup = categoryDone && Boolean(journey.next) && !journey.next!.sameGroup;
+  const journeyInfo = journey.total > 0 ? journeyMessage(journey) : null;
 
   return (
     <form id="evaluation-form" action={action} className="min-w-0 space-y-4">
@@ -84,8 +125,14 @@ export function EvaluationForm({
 
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="eyebrow">Grille d&apos;évaluation</p>
+          <p className="eyebrow">Grille d&apos;évaluation · Famille {journey.group}</p>
           <h2 className="mt-1 text-2xl font-bold">Notez chaque critère de 1 à 5</h2>
+          {!readOnlyForStaff && journey.total > 0 && (
+            <p className="mt-1 text-sm text-muted">
+              Catégorie {pad(journey.category)} : {journey.done} sur {journey.total} nomination{journey.total > 1 ? "s" : ""} notée
+              {journey.done > 1 ? "s" : ""}. Pondérations de la famille {journey.group}.
+            </p>
+          )}
         </div>
         {!readOnlyForStaff && <span className={`pill ${pill.className}`}>{pill.label}</span>}
       </header>
@@ -233,15 +280,27 @@ export function EvaluationForm({
           )}
           {locked && (
             <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-              <Link href={nextHref} className="btn btn-gold">
-                Nomination suivante →
-              </Link>
+              {(!categoryDone || !nextCategoryHref) && (
+                <Link href={nextHref} className={categoryDone ? "btn bg-white/10 text-white hover:bg-white/20" : "btn btn-gold"}>
+                  Nomination suivante →
+                </Link>
+              )}
               {nextCategoryHref && (
-                <Link href={nextCategoryHref} className="btn btn-gold">
-                  Catégorie suivante →
+                <Link href={nextCategoryHref} className={categoryDone ? "btn btn-gold" : "btn bg-white/10 text-white hover:bg-white/20"}>
+                  {journey.next && !journey.next.sameGroup ? `Famille ${journey.next.group} →` : "Catégorie suivante →"}
                 </Link>
               )}
             </div>
+          )}
+          {locked && journeyInfo && (
+            // Repère après chaque soumission : famille en cours, fin de catégorie, changement de famille.
+            <p role="status" className="order-first flex w-full items-start gap-2.5 rounded-2xl bg-white/10 px-4 py-2.5 text-sm">
+              <span aria-hidden className={`mt-1.5 size-2 shrink-0 rounded-full ${changesGroup ? "bg-champagne" : "bg-gold"}`} />
+              <span className="min-w-0">
+                <strong className="block text-gold">{journeyInfo.title}</strong>
+                {journeyInfo.text}
+              </span>
+            </p>
           )}
         </div>
       )}
@@ -257,6 +316,7 @@ export function EvaluationForm({
           <h3 id="confirm-title" className="mt-1 text-lg font-bold">
             Soumettre l&apos;évaluation de {nomineeName} ?
           </h3>
+          <p className="mt-1 text-sm text-muted">Famille {journey.group} : pondérations propres à cette famille.</p>
           <ul className="mt-4 divide-y divide-line text-sm">
             {criteria.map((c) => {
               const line = preview.lines.find((l) => l.code === c.code);

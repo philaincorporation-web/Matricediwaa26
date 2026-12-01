@@ -26,7 +26,17 @@ import {
 import { activeNomination, inCurrentCampaign } from "./nomination-filters";
 import type { AnyDb, AnyTx } from "./db/types";
 import { computeEvaluation, isValidScore, type Scores } from "./scoring/compute";
-import { CRITERION_CODES, specificCriterionFor, type Criterion, type CriterionCode } from "./scoring/matrix";
+import {
+  CATEGORY_GROUPS,
+  CRITERION_CODES,
+  criteriaForGroup,
+  type CategoryGroup,
+  GROUP_WEIGHTS,
+  groupOf,
+  specificCriterionFor,
+  type Criterion,
+  type CriterionCode,
+} from "./scoring/matrix";
 
 export class EvaluationError extends Error {}
 
@@ -47,9 +57,11 @@ type CampaignStatus = (typeof campaigns.$inferSelect)["status"];
 export async function loadCriteria(
   db: AnyDb | AnyTx,
   campaignId: string,
-  category: { name: string; specificCriterionLabel: string | null; specificCriterionDescription: string | null },
+  category: { name: string; number: number; family: string | null; specificCriterionLabel: string | null; specificCriterionDescription: string | null },
 ): Promise<Criterion[]> {
   const specific = specificCriterionFor(category);
+  // Pondérations et intitulés propres à la famille de la catégorie (Structure, Technique, Influence).
+  const group = groupOf(category);
   const rows = await db
     .select()
     .from(campaignCriteria)
@@ -61,10 +73,11 @@ export async function loadCriteria(
       throw new EvaluationError(`Critère inconnu dans la matrice : ${r.code}`);
     }
     const isSpecific = r.code === "specific";
+    const code = r.code as CriterionCode;
     return {
-      code: r.code as CriterionCode,
-      weight: r.weight,
-      label: isSpecific ? specific.label : r.label,
+      code,
+      weight: GROUP_WEIGHTS[group][code],
+      label: isSpecific ? specific.label : code === "professionalism" ? criteriaForGroup(group).find((c) => c.code === code)!.label : r.label,
       description: isSpecific ? specific.description : r.description,
     };
   });
@@ -607,15 +620,27 @@ export async function setSpecificCriterion(
  * « Catégorie suivante » pour un membre du jury : sa prochaine catégorie confiée (par numéro), et dedans
  * la première nomination qu'il lui reste à noter (sinon la page de la catégorie). Null s'il n'y en a plus.
  */
-export async function nextCategoryHref(db: AnyDb, actor: Actor, currentNumber: number): Promise<{ number: number; href: string } | null> {
-  if (!isVotingRole(actor.role)) return null;
-  const [next] = await db
-    .select({ id: categories.id, number: categories.number })
+export type JurorCategoryStep = { number: number; name: string; group: CategoryGroup; href: string };
+
+/** Ordre de passage d'un juré : famille par famille (Structure, Technique, Influence), puis par numéro. */
+const stepOrder = (c: { number: number; group: CategoryGroup }) => CATEGORY_GROUPS.indexOf(c.group) * 100 + c.number;
+
+/** Catégories confiées au juré, dans l'ordre de passage. */
+async function assignedCategories(db: AnyDb, actor: Actor) {
+  const rows = await db
+    .select({ id: categories.id, number: categories.number, name: categories.name, family: categories.family })
     .from(juryAssignments)
     .innerJoin(categories, eq(categories.id, juryAssignments.categoryId))
-    .where(and(eq(juryAssignments.userId, actor.id), sql`${categories.number} > ${currentNumber}`))
-    .orderBy(asc(categories.number))
-    .limit(1);
+    .where(and(eq(juryAssignments.userId, actor.id), inCurrentCampaign()));
+  return rows.map((r) => ({ ...r, group: groupOf(r) })).sort((a, b) => stepOrder(a) - stepOrder(b));
+}
+
+/** Première nomination à noter de la catégorie qui suit `currentNumber` dans l'ordre de passage du juré. */
+export async function nextCategoryHref(db: AnyDb, actor: Actor, currentNumber: number): Promise<JurorCategoryStep | null> {
+  if (!isVotingRole(actor.role)) return null;
+  const list = await assignedCategories(db, actor);
+  const index = list.findIndex((c) => c.number === currentNumber);
+  const next = index >= 0 ? list[index + 1] : list.find((c) => c.number > currentNumber);
   if (!next) return null;
   const [todo] = await db
     .select({ id: nominations.id })
@@ -632,5 +657,24 @@ export async function nextCategoryHref(db: AnyDb, actor: Actor, currentNumber: n
     )
     .orderBy(asc(nominations.position))
     .limit(1);
-  return { number: next.number, href: todo ? `/categories/${next.number}/${todo.id}` : `/categories/${next.number}` };
+  return {
+    number: next.number,
+    name: next.name,
+    group: next.group,
+    href: todo ? `/categories/${next.number}/${todo.id}` : `/categories/${next.number}`,
+  };
+}
+
+/** Où en est le juré dans une catégorie : nominations soumises sur celles qu'il doit noter (hors récusations). */
+export async function jurorCategoryProgress(db: AnyDb, actor: Actor, categoryId: string) {
+  const [row] = await db
+    .select({
+      total: sql<number>`count(*) filter (where ${juryRecusals.userId} is null)`.mapWith(Number),
+      done: sql<number>`count(*) filter (where ${juryRecusals.userId} is null and ${evaluations.status} in ('submitted','resubmitted'))`.mapWith(Number),
+    })
+    .from(nominations)
+    .leftJoin(evaluations, and(eq(evaluations.nominationId, nominations.id), eq(evaluations.jurorId, actor.id)))
+    .leftJoin(juryRecusals, and(eq(juryRecusals.nominationId, nominations.id), eq(juryRecusals.userId, actor.id)))
+    .where(and(eq(nominations.categoryId, categoryId), activeNomination()));
+  return { done: row?.done ?? 0, total: row?.total ?? 0 };
 }

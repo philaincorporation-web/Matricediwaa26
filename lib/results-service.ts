@@ -292,7 +292,7 @@ export async function getNominationCounting(db: AnyDb, actor: Actor, nominationI
   return {
     campaign,
     nominee: nom.name,
-    category: { number: nom.category.number, name: nom.category.name, specificLabel: nom.category.specificCriterionLabel },
+    category: { number: nom.category.number, name: nom.category.name, family: nom.category.family, specificLabel: nom.category.specificCriterionLabel },
     evaluations: evs.map((e) => ({
       ...e,
       revisions: revisions.filter((r) => r.evaluationId === e.id).length,

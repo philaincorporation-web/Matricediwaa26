@@ -14,7 +14,8 @@
     "db:seed": "tsx --env-file-if-exists=.env.local scripts/seed.ts",
     "db:studio": "drizzle-kit studio",
     "db:import-dossiers": "tsx --env-file-if-exists=.env.local scripts/import-dossiers.ts",
-    "db:import-posters": "tsx --env-file-if-exists=.env.local scripts/import-posters.ts"
+    "db:import-posters": "tsx --env-file-if-exists=.env.local scripts/import-posters.ts",
+    "db:apply-matrix": "tsx --env-file-if-exists=.env.local scripts/apply-family-matrix.ts"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.4",

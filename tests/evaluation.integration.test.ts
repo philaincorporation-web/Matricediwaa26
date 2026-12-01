@@ -31,7 +31,7 @@ let campaignId: string;
 let category: { id: string; number: number };
 let nominationIds: string[];
 
-const FULL = { impact: 4, innovation: 3, professionalism: 5, leadership: 2, specific: 4 }; // = 74
+const FULL = { impact: 4, innovation: 3, professionalism: 5, leadership: 2, specific: 4 }; // = 73 en famille Influence (catégorie 06) : 25×0,8 + 10×0,6 + 15×1 + 20×0,4 + 30×0,8
 
 async function makeUser(role: schema.UserRole, email: string): Promise<Actor> {
   const [u] = await db.insert(users).values({ email, name: email, role, status: "active" }).returning();
@@ -126,9 +126,9 @@ describe("saisie et calcul", () => {
 
   it("soumet avec le total officiel calculé par le serveur", async () => {
     const r = await submit(juryA, nominationIds[0]);
-    expect(r).toMatchObject({ status: "submitted", total: 74 });
+    expect(r).toMatchObject({ status: "submitted", total: 73 });
     const [ev] = await db.select().from(evaluations).where(eq(evaluations.jurorId, juryA.id));
-    expect(ev.totalScore).toBe(74);
+    expect(ev.totalScore).toBe(73);
     expect(ev.submittedAt).toBeInstanceOf(Date);
   });
 
@@ -137,7 +137,7 @@ describe("saisie et calcul", () => {
     expect(r.alreadySubmitted).toBe(true);
     const rows = await db.select().from(evaluations).where(eq(evaluations.jurorId, juryA.id));
     expect(rows).toHaveLength(1);
-    expect(rows[0].totalScore).toBe(74);
+    expect(rows[0].totalScore).toBe(73);
   });
 
   it("des soumissions simultanées ne créent qu'une évaluation", async () => {
@@ -198,7 +198,7 @@ describe("progression et notifications", () => {
   it("l'annonce de complétion ne contient aucune note", async () => {
     const rows = await db.select().from(notifications).where(eq(notifications.type, "category.completed"));
     expect(rows.length).toBeGreaterThan(0);
-    for (const n of rows) expect(`${n.title} ${n.body}`).not.toMatch(/\b(74|100)\b|points/);
+    for (const n of rows) expect(`${n.title} ${n.body}`).not.toMatch(/\b(73|100)\b|points/);
   });
 
   it("le critère spécifique est figé après une soumission", async () => {
@@ -225,10 +225,10 @@ describe("réouverture contrôlée", () => {
   it("conserve l'ancienne version puis permet la correction et la resoumission", async () => {
     await reopenEvaluation(db, superAdmin, evaluationId, "Erreur de saisie signalée par le juré", meta);
     const [rev] = await db.select().from(evaluationRevisions).where(eq(evaluationRevisions.evaluationId, evaluationId));
-    expect(rev.snapshot).toMatchObject({ status: "submitted", totalScore: 74 });
+    expect(rev.snapshot).toMatchObject({ status: "submitted", totalScore: 73 });
 
     await draft(juryA, nominationIds[0], { ...FULL, impact: 5 });
     const r = await submit(juryA, nominationIds[0], { ...FULL, impact: 5 });
-    expect(r).toMatchObject({ status: "resubmitted", total: 79 });
+    expect(r).toMatchObject({ status: "resubmitted", total: 78 });
   });
 });

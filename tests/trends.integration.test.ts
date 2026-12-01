@@ -140,7 +140,7 @@ describe("catégorie suivante", () => {
     const c9noms = (await db.select({ id: nominations.id }).from(nominations).where(eq(nominations.categoryId, c9.id)).orderBy(asc(nominations.position))).map((n) => n.id);
     await db.insert(juryAssignments).values({ userId: j.id, categoryId: c9.id });
 
-    expect(await nextCategoryHref(db, j, 6)).toEqual({ number: 9, href: `/categories/9/${c9noms[0]}` });
+    expect(await nextCategoryHref(db, j, 6)).toMatchObject({ number: 9, group: "influence", href: `/categories/9/${c9noms[0]}` });
     // La première déjà notée : on va à la suivante.
     await vote(j, c9noms[0], HIGH);
     expect((await nextCategoryHref(db, j, 6))?.href).toBe(`/categories/9/${c9noms[1]}`);

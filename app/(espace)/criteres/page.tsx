@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/page-header";
-import { MATRIX_SOURCE, NOTE_SPECIFIC_EXAMPLES, OFFICIAL_CRITERIA, SCALE } from "@/lib/scoring/matrix";
+import { CATEGORY_GROUPS, criteriaForGroup, GROUP_LABELS, MATRIX_SOURCE, NOTE_SPECIFIC_EXAMPLES, OFFICIAL_CRITERIA, SCALE } from "@/lib/scoring/matrix";
 import { Simulator } from "./simulator";
 
 export const metadata: Metadata = { title: "Critères et matrice" };
 
 const transversal = OFFICIAL_CRITERIA.filter((c) => c.code !== "specific");
 const specific = OFFICIAL_CRITERIA.find((c) => c.code === "specific")!;
+const grids = CATEGORY_GROUPS.map((g) => ({ group: g, criteria: criteriaForGroup(g) }));
+const weightsOf = (code: string) => grids.map((g) => g.criteria.find((c) => c.code === code)!.weight);
 
 /** Reprise fidèle de la note explicative du système de notation (§ I à IV). */
 export default function CriteriaPage() {
@@ -39,18 +41,59 @@ export default function CriteriaPage() {
           </section>
 
           <section className="card p-6">
+            <p className="eyebrow">Pondérations par famille de catégories</p>
+            <p className="mt-2 text-sm text-muted">
+              Les cinq critères sont les mêmes partout, mais leur poids dépend de la famille de la catégorie. Le total fait toujours 100 %.
+            </p>
+            <div className="mt-4 overflow-x-auto">
+              <table className="w-full min-w-[22rem] text-sm">
+                <thead>
+                  <tr className="border-b border-line text-left text-xs uppercase tracking-wider text-muted">
+                    <th className="py-2 pr-3 font-semibold">Critère</th>
+                    {grids.map((g) => (
+                      <th key={g.group} className="px-2 py-2 text-right font-semibold">
+                        {GROUP_LABELS[g.group]}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {OFFICIAL_CRITERIA.map((c) => (
+                    <tr key={c.code}>
+                      <td className="py-2 pr-3 font-medium">
+                        {c.code === "professionalism" ? "Expertise (Professionnalisme en Influence)" : c.code === "specific" ? "Critère spécifique de la catégorie" : c.label}
+                      </td>
+                      {weightsOf(c.code).map((w, i) => (
+                        <td key={grids[i].group} className="px-2 py-2 text-right font-bold tabular-nums text-gold-ink">
+                          {w} %
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section className="card p-6">
             <p className="eyebrow">II · Critères transversaux (70 % de la note)</p>
             <p className="mt-2 text-sm text-muted">Identiques pour toutes les catégories afin d&apos;assurer une base d&apos;évaluation commune.</p>
             <ol className="mt-4 space-y-5">
               {transversal.map((c, i) => (
                 <li key={c.code} className="grid grid-cols-[4.5rem_1fr] gap-4">
                   <div>
-                    <p className="text-2xl font-extrabold tabular-nums text-gold-ink">{c.weight} %</p>
-                    <WeightDots weight={c.weight} />
+                    <p className="text-2xl font-extrabold tabular-nums text-gold-ink">
+                      {Math.min(...weightsOf(c.code)) === Math.max(...weightsOf(c.code))
+                        ? `${c.weight} %`
+                        : `${Math.min(...weightsOf(c.code))}–${Math.max(...weightsOf(c.code))} %`}
+                    </p>
                   </div>
                   <div>
                     <p className="font-bold">
-                      {i + 1}. {c.label}
+                      {i + 1}. {c.code === "professionalism" ? "Expertise / Professionnalisme" : c.label}
+                    </p>
+                    <p className="mt-0.5 text-xs font-medium text-gold-ink">
+                      {grids.map((g, k) => `${GROUP_LABELS[g.group]} ${weightsOf(c.code)[k]} %`).join(" · ")}
                     </p>
                     <p className="mt-1 text-sm text-muted">{c.description}</p>
                   </div>

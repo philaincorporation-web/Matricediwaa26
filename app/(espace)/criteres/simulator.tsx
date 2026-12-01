@@ -3,17 +3,34 @@
 import { useState } from "react";
 import { DotScale } from "@/components/dot-scale";
 import { computeEvaluation, formatPoints, type Scores } from "@/lib/scoring/compute";
-import { OFFICIAL_CRITERIA } from "@/lib/scoring/matrix";
+import { CATEGORY_GROUPS, criteriaForGroup, GROUP_LABELS, type CategoryGroup } from "@/lib/scoring/matrix";
 
 export function Simulator() {
   const [scores, setScores] = useState<Scores>({});
-  const result = computeEvaluation(scores);
+  const [group, setGroup] = useState<CategoryGroup>("structure");
+  const criteria = criteriaForGroup(group);
+  const result = computeEvaluation(scores, criteria);
   const byCode = new Map(result.lines.map((l) => [l.code, l.weighted]));
 
   return (
     <div className="mt-5 grid gap-6 lg:grid-cols-[1fr_16rem]">
-      <ul className="divide-y divide-line">
-        {OFFICIAL_CRITERIA.map((c) => (
+      <div className="min-w-0">
+      <div role="radiogroup" aria-label="Famille de la catégorie" className="flex flex-wrap gap-2">
+        {CATEGORY_GROUPS.map((g) => (
+          <button
+            key={g}
+            type="button"
+            role="radio"
+            aria-checked={group === g}
+            onClick={() => setGroup(g)}
+            className={`rounded-full px-4 py-1.5 text-sm font-semibold transition ${group === g ? "bg-night text-white" : "bg-ground text-muted hover:text-ink"}`}
+          >
+            {GROUP_LABELS[g]}
+          </button>
+        ))}
+      </div>
+      <ul className="mt-3 divide-y divide-line">
+        {criteria.map((c) => (
           <li key={c.code} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
             <div className="min-w-48">
               <p className="text-sm font-semibold">{c.label}</p>
@@ -31,6 +48,7 @@ export function Simulator() {
           </li>
         ))}
       </ul>
+      </div>
 
       <div className="flex flex-col justify-between gap-4 rounded-2xl bg-night p-6 text-white">
         <div>
