@@ -14,6 +14,8 @@ export const LOGIN_LIMITS: AttemptLimits = { perKey: 5, perIp: 20, withoutIp: 50
 export const ACTIVATION_LIMITS: AttemptLimits = { perKey: 200, perIp: 20, withoutIp: 50 };
 export const ACTIVATION_KEY = "(lien d'activation)";
 export const RESET_KEY = "(nouveau mot de passe)";
+/** « Mot de passe oublié » : 3 demandes par adresse e-mail et 10 par appareil, par quart d'heure. */
+export const FORGOT_LIMITS: AttemptLimits = { perKey: 3, perIp: 10, withoutIp: 30 };
 
 /**
  * Réserve une tentative AVANT le calcul coûteux du mot de passe. Comptage et réservation se font sous verrou

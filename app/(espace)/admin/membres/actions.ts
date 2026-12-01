@@ -4,6 +4,7 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import {
   AccountError,
+  accountContact,
   changeRole,
   createAccount,
   createPasswordResetLink,
@@ -12,7 +13,9 @@ import {
   regenerateActivationLink,
   setAccountStatus,
 } from "@/lib/accounts";
+import { activationMail, passwordResetMail } from "@/lib/account-emails";
 import { isVotingRole } from "@/lib/auth/permissions";
+import { mailConfigured, sendMail } from "@/lib/mailer";
 import { requirePermission } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { userRole } from "@/lib/db/schema";
@@ -20,9 +23,24 @@ import { getRequestMeta } from "@/lib/request-meta";
 import { assignAllCategories, AssignmentError } from "@/lib/tracking-service";
 import { setTrendsAccess, setTrendsAccessForAll, TrendsError } from "@/lib/trends-service";
 
+/** Résultat de l'envoi du lien par e-mail (absent si l'envoi d'e-mails n'est pas configuré). */
+export type MailOutcome = { emailedTo?: string; emailError?: string };
+
 export type MemberFormState =
-  | { error?: string; fieldErrors?: Record<string, string[] | undefined>; activationLink?: string; createdName?: string }
+  | ({ error?: string; fieldErrors?: Record<string, string[] | undefined>; activationLink?: string; createdName?: string } & MailOutcome)
   | undefined;
+
+/** Envoie le lien à la personne ; un échec d'envoi n'annule rien, le lien reste affiché pour être transmis à la main. */
+async function mailLink(kind: "activation" | "reset", to: { name: string; email: string } | null, link: string): Promise<MailOutcome> {
+  if (!mailConfigured() || !to) return {};
+  try {
+    await sendMail(kind === "activation" ? activationMail(to.email, to.name, link) : passwordResetMail(to.email, to.name, link));
+    return { emailedTo: to.email };
+  } catch (e) {
+    console.error("[e-mail] envoi impossible", e instanceof Error ? e.message : e);
+    return { emailError: "L'e-mail n'a pas pu partir. Transmettez le lien vous-même." };
+  }
+}
 
 export async function createMember(_prev: MemberFormState, formData: FormData): Promise<MemberFormState> {
   const actor = await requirePermission("accounts.manage");
@@ -40,14 +58,15 @@ export async function createMember(_prev: MemberFormState, formData: FormData): 
       await assignAllCategories(db, actor, userId, await getRequestMeta());
     }
     refresh();
-    return { activationLink, createdName: parsed.data.name };
+    const mail = await mailLink("activation", { name: parsed.data.name, email: parsed.data.email }, activationLink);
+    return { activationLink, createdName: parsed.data.name, ...mail };
   } catch (e) {
     if (e instanceof AccountError || e instanceof AssignmentError) return { error: e.message };
     throw e;
   }
 }
 
-export type RowActionState = { error?: string; activationLink?: string; resetLink?: string; deleted?: string } | undefined;
+export type RowActionState = ({ error?: string; activationLink?: string; resetLink?: string; deleted?: string } & MailOutcome) | undefined;
 
 const idSchema = z.uuid();
 
@@ -81,12 +100,16 @@ export async function memberAction(_prev: RowActionState, formData: FormData): P
         refresh();
         return { deleted: r.name };
       }
-      case "link":
+      case "link": {
+        const activationLink = await regenerateActivationLink(actor, userId.data);
         refresh();
-        return { activationLink: await regenerateActivationLink(actor, userId.data) };
-      case "reset_password":
+        return { activationLink, ...(await mailLink("activation", await accountContact(userId.data), activationLink)) };
+      }
+      case "reset_password": {
+        const resetLink = await createPasswordResetLink(actor, userId.data);
         refresh();
-        return { resetLink: await createPasswordResetLink(actor, userId.data) };
+        return { resetLink, ...(await mailLink("reset", await accountContact(userId.data), resetLink)) };
+      }
       case "role": {
         const role = z.enum(userRole.enumValues).safeParse(formData.get("role"));
         if (!role.success) return { error: "Rôle invalide." };

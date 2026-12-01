@@ -24,6 +24,7 @@ export const AUDIT_ACTIONS: Record<string, { label: string; group: AuditGroup; s
   "account.activation_link_regenerated": { label: "Nouveau lien d'activation", group: "comptes" },
   "account.password_reset_link": { label: "Lien de nouveau mot de passe créé", group: "comptes", sensitive: true },
   "account.password_reset": { label: "Mot de passe réinitialisé", group: "comptes" },
+  "account.password_reset_requested": { label: "Mot de passe oublié : lien envoyé par e-mail", group: "comptes" },
   "account.activated": { label: "Compte activé", group: "comptes" },
   "account.active": { label: "Compte réactivé", group: "comptes", sensitive: true },
   "account.suspended": { label: "Compte suspendu", group: "comptes", sensitive: true },

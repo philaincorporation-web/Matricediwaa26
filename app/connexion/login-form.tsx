@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState } from "react";
 import { login } from "@/app/actions/auth";
 import { FieldError, FormAlert } from "@/components/auth-shell";
@@ -36,8 +37,10 @@ export function LoginForm() {
       <p className="text-center text-xs text-muted">
         Pas encore de compte ? L&apos;organisation vous enverra un lien pour créer votre accès.
       </p>
-      <p className="text-center text-xs text-muted">
-        Mot de passe oublié ? Demandez à l&apos;organisation un lien pour en choisir un nouveau.
+      <p className="text-center text-xs">
+        <Link href="/mot-de-passe-oublie" className="font-semibold text-ink hover:underline">
+          Mot de passe oublié ?
+        </Link>
       </p>
     </form>
   );

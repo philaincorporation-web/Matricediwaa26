@@ -34,6 +34,7 @@ const {
   findValidActivation,
   findValidReset,
   regenerateActivationLink,
+  requestPasswordReset,
   resetPassword,
   setAccountStatus,
 } = await import("@/lib/accounts");
@@ -248,5 +249,20 @@ describe("réinitialisation du mot de passe", () => {
     await setAccountStatus(sa, juror.id, "active");
     expect(await findValidReset(token)).toBeNull();
     await expect(resetPassword(token, "nouveau-mot-de-passe-2")).rejects.toBeInstanceOf(AccountError);
+  });
+});
+
+describe("mot de passe oublié (demande par la personne)", () => {
+  it("crée un lien pour un compte actif, rien pour une adresse inconnue ou un compte non activé", async () => {
+    const juror = await makeUser("juror", "Oubli-Mail@example.org", "active");
+    const r = await requestPasswordReset("  oubli-mail@EXAMPLE.org ");
+    expect(r).toMatchObject({ email: "Oubli-Mail@example.org" });
+    expect(await findValidReset(r!.link.split("/nouveau-mot-de-passe/")[1])).toMatchObject({ userId: juror.id });
+
+    expect(await requestPasswordReset("personne@example.org")).toBeNull();
+    await makeUser("juror", "jamais-active@example.org", "invited", false);
+    expect(await requestPasswordReset("jamais-active@example.org")).toBeNull();
+    await makeUser("juror", "revoque-oubli@example.org", "revoked");
+    expect(await requestPasswordReset("revoque-oubli@example.org")).toBeNull();
   });
 });

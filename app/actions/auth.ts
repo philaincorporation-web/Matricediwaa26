@@ -2,12 +2,15 @@
 
 import { eq, sql } from "drizzle-orm";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { z } from "zod";
-import { AccountError, activateAccount, passwordSchema, resetPassword } from "@/lib/accounts";
+import { AccountError, activateAccount, passwordSchema, requestPasswordReset, resetPassword } from "@/lib/accounts";
+import { passwordResetMail } from "@/lib/account-emails";
+import { mailConfigured, sendMail } from "@/lib/mailer";
 import { audit } from "@/lib/audit";
 import { HOME_PATH, LOGIN_PATH } from "@/lib/auth/constants";
 import { getDummyHash, verifyPassword } from "@/lib/auth/password";
-import { ACTIVATION_KEY, ACTIVATION_LIMITS, markAttemptSucceeded, RESET_KEY, reserveAttempt } from "@/lib/auth/rate-limit";
+import { ACTIVATION_KEY, ACTIVATION_LIMITS, FORGOT_LIMITS, markAttemptSucceeded, RESET_KEY, reserveAttempt } from "@/lib/auth/rate-limit";
 import { createSession, destroySession, getCurrentUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
@@ -121,4 +124,33 @@ export async function resetPasswordAction(_prev: FormState, formData: FormData):
     throw e;
   }
   redirect(HOME_PATH);
+}
+
+export type ForgotState = { error?: string; sent?: boolean; fieldErrors?: Record<string, string[] | undefined> } | undefined;
+
+const forgotSchema = z.object({ email: z.email("Adresse e-mail invalide.").trim().toLowerCase().max(254) });
+
+/**
+ * « Mot de passe oublié » : la réponse est toujours la même, que l'adresse corresponde à un compte ou non,
+ * et l'e-mail part après la réponse (aucune différence de délai qui trahirait un compte).
+ */
+export async function forgotPassword(_prev: ForgotState, formData: FormData): Promise<ForgotState> {
+  if (!mailConfigured()) return { error: "L'envoi d'e-mails n'est pas encore en place : demandez un lien à l'organisation." };
+  const parsed = forgotSchema.safeParse({ email: formData.get("email") });
+  if (!parsed.success) return { fieldErrors: z.flattenError(parsed.error).fieldErrors };
+  const { email } = parsed.data;
+  const { ip } = await getRequestMeta();
+  // Chaque demande compte (jamais « réussie ») : quelques demandes par adresse et par appareil.
+  const attempt = await reserveAttempt(`(oubli) ${email}`, ip, FORGOT_LIMITS);
+  if (attempt === null) return { error: TOO_MANY };
+
+  after(async () => {
+    try {
+      const request = await requestPasswordReset(email);
+      if (request) await sendMail(passwordResetMail(request.email, request.name, request.link));
+    } catch (error) {
+      console.error("[mot de passe oublié] envoi impossible", error instanceof Error ? error.message : error);
+    }
+  });
+  return { sent: true };
 }

@@ -16,7 +16,7 @@ export function CreateMemberForm({ canGrantSuperAdmin }: { canGrantSuperAdmin: b
     <form action={action} className="mt-4 space-y-4">
       <FormAlert message={state?.error} />
       {state?.activationLink && (
-        <ActivationLink name={state.createdName} link={state.activationLink} />
+        <ActivationLink name={state.createdName} link={state.activationLink} emailedTo={state.emailedTo} emailError={state.emailError} />
       )}
 
       <div>
@@ -94,13 +94,27 @@ export function CreateMemberForm({ canGrantSuperAdmin }: { canGrantSuperAdmin: b
   );
 }
 
-function ActivationLink({ name, link, reset = false }: { name?: string; link: string; reset?: boolean }) {
+function ActivationLink({
+  name,
+  link,
+  reset = false,
+  emailedTo,
+  emailError,
+}: {
+  name?: string;
+  link: string;
+  reset?: boolean;
+  emailedTo?: string;
+  emailError?: string;
+}) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="bg-success/10 space-y-2 rounded-xl p-3 text-sm">
       <p className="text-success font-semibold">
         {reset ? "Lien de nouveau mot de passe créé." : name ? `Compte créé pour ${name}.` : "Nouveau lien généré."}
       </p>
+      {emailedTo && <p className="text-success text-xs font-semibold">Lien envoyé par e-mail à {emailedTo}.</p>}
+      {emailError && <p className="text-danger text-xs font-semibold">{emailError}</p>}
       <p className="text-ink text-xs">
         {reset
           ? "Envoyez ce lien à la personne par un moyen sûr (WhatsApp, SMS…). Il sert une seule fois, reste valable 24 heures et ne s'affichera plus. Son ancien mot de passe reste valable tant qu'elle n'a pas choisi le nouveau."
@@ -290,8 +304,8 @@ Impossible si elle a déjà soumis des évaluations : révoquez plutôt le compt
         </button>
       </form>
       {state?.error && <p className="text-danger text-xs font-medium">{state.error}</p>}
-      {state?.activationLink && <ActivationLink link={state.activationLink} />}
-      {state?.resetLink && <ActivationLink link={state.resetLink} reset />}
+      {state?.activationLink && <ActivationLink link={state.activationLink} emailedTo={state.emailedTo} emailError={state.emailError} />}
+      {state?.resetLink && <ActivationLink link={state.resetLink} reset emailedTo={state.emailedTo} emailError={state.emailError} />}
     </div>
   );
 }

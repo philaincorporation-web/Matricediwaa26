@@ -206,6 +206,32 @@ export async function createPasswordResetLink(actor: SessionUser, userId: string
   });
 }
 
+/**
+ * « Mot de passe oublié » demandé par la personne elle-même : un lien n'est créé que pour un compte actif
+ * déjà activé. Renvoie de quoi lui écrire, ou null (sans dire pourquoi, pour ne rien révéler des comptes).
+ */
+export async function requestPasswordReset(rawEmail: string) {
+  const email = rawEmail.trim().toLowerCase();
+  return db.transaction(async (tx) => {
+    const [user] = await tx
+      .select({ id: users.id, name: users.name, email: users.email, status: users.status, hasPassword: sql<boolean>`${users.passwordHash} is not null` })
+      .from(users)
+      .where(sql`lower(${users.email}) = ${email}`)
+      .limit(1)
+      .for("update");
+    if (!user || user.status !== "active" || !user.hasPassword) return null;
+    const link = await issueToken(tx, user.id, null, "password_reset");
+    await audit({ actorId: user.id, action: "account.password_reset_requested", entityType: "user", entityId: user.id }, tx);
+    return { name: user.name, email: user.email, link };
+  });
+}
+
+/** Nom et adresse d'un compte, pour lui envoyer un lien. */
+export async function accountContact(userId: string) {
+  const [row] = await db.select({ name: users.name, email: users.email }).from(users).where(eq(users.id, userId));
+  return row ?? null;
+}
+
 /** Lien de réinitialisation encore valable, sans le consommer. */
 export async function findValidReset(token: string) {
   const [row] = await db
