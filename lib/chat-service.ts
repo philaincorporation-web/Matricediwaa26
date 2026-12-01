@@ -79,13 +79,17 @@ export async function postMessage(db: AnyDb, actor: Actor, rawBody: string, now 
   if (body.length > MESSAGE_MAX) throw new ChatError(`Le message dépasse ${MESSAGE_MAX} caractères.`);
 
   const room = await getGeneralRoom(db);
-  const [recent] = await db
-    .select({ n: count() })
-    .from(chatMessages)
-    .where(and(eq(chatMessages.authorId, actor.id), gt(chatMessages.createdAt, new Date(now.getTime() - RATE_WINDOW_MS))));
-  if (recent.n >= RATE_MAX) throw new ChatError("Trop de messages en peu de temps. Patientez quelques secondes.");
-
-  const [message] = await db.insert(chatMessages).values({ roomId: room.id, authorId: actor.id, body }).returning();
+  // Comptage et envoi sous verrou par auteur : des envois simultanés ne dépassent pas la limite.
+  const message = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${"chat:" + actor.id}))`);
+    const [recent] = await tx
+      .select({ n: count() })
+      .from(chatMessages)
+      .where(and(eq(chatMessages.authorId, actor.id), gt(chatMessages.createdAt, new Date(now.getTime() - RATE_WINDOW_MS))));
+    if (recent.n >= RATE_MAX) throw new ChatError("Trop de messages en peu de temps. Patientez quelques secondes.");
+    const [row] = await tx.insert(chatMessages).values({ roomId: room.id, authorId: actor.id, body }).returning();
+    return row;
+  });
   await markChatRead(db, actor, message.seq);
   return message;
 }

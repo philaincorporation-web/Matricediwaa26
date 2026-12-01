@@ -32,6 +32,17 @@ function webPushSender(): PushSender | null {
  * Envoie les notifications en attente une fois la réponse partie : l'action de l'utilisateur
  * (un vote, une réouverture…) n'est jamais ralentie ni mise en échec par un service push.
  */
+/** Dernier rattrapage lancé par cette instance (signal de présence). */
+let lastCatchUp = 0;
+const CATCH_UP_INTERVAL_MS = 30_000;
+
+/** Rattrapage depuis le signal de présence : au plus une fois toutes les 30 s par instance. */
+export function schedulePushCatchUp(now = Date.now()) {
+  if (now - lastCatchUp < CATCH_UP_INTERVAL_MS) return;
+  lastCatchUp = now;
+  schedulePushDispatch();
+}
+
 export function schedulePushDispatch() {
   after(async () => {
     try {

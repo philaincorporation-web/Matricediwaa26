@@ -139,6 +139,8 @@ export async function getTrends(db: AnyDb, actor: Actor, now = new Date()): Prom
       .orderBy(categories.number);
     unlocked = new Set();
     for (const r of rows) {
+      // Récusé de toute la catégorie : rien à soumettre, donc pas d'accès à son classement.
+      if (r.expected === 0) continue;
       if (r.done >= r.expected) unlocked.add(r.number);
       else locked.push({ number: r.number, name: r.name, remaining: r.expected - r.done });
     }
@@ -153,11 +155,13 @@ export async function getTrends(db: AnyDb, actor: Actor, now = new Date()): Prom
     locked,
     generatedAt: now,
     categories: visible.map((c) => {
+      // Pour un juré, le nombre attendu est le même pour toute la catégorie : un écart trahirait une récusation.
+      const maxExpected = Math.max(0, ...c.nominations.map((n) => n.expected));
       const rows: TrendRow[] = c.nominations.map((n) => ({
         nominationId: n.nominationId,
         nominee: n.nomineeName,
         submitted: n.submitted,
-        expected: n.expected,
+        expected: full ? n.expected : maxExpected,
         average: batched ? (batched.get(n.nominationId) ?? null) : n.average,
         rank: null,
         tied: false,
@@ -166,7 +170,7 @@ export async function getTrends(db: AnyDb, actor: Actor, now = new Date()): Prom
         number: c.number,
         name: c.name,
         submitted: c.nominations.reduce((s, n) => s + n.submitted, 0),
-        expected: c.nominations.reduce((s, n) => s + n.expected, 0),
+        expected: full ? c.nominations.reduce((s, n) => s + n.expected, 0) : maxExpected * c.nominations.length,
         rows: rank(rows),
       };
     }),

@@ -19,7 +19,16 @@ async function main() {
   if (!out) throw new Error("Usage : tsx scripts/dev/test-sessions.ts <fichier-de-sortie>");
   const devHost = process.env.DEV_DB_HOST_GUARD;
   const url = process.env.DATABASE_URL_UNPOOLED ?? "";
-  if (!devHost || !url.includes(devHost)) throw new Error("Garde : base de dev non confirmée.");
+  // Comparaison exacte du nom d'hôte : une adresse qui contiendrait seulement ce texte est refusée.
+  let host = "";
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    host = "";
+  }
+  // Nom d'hôte complet, ou identifiant du point d'accès Neon (premier élément du nom d'hôte).
+  const endpoint = host.split(".")[0].replace(/-pooler$/, "");
+  if (!devHost || (host !== devHost && endpoint !== devHost)) throw new Error("Garde : base de dev non confirmée.");
 
   const pool = new Pool({ connectionString: url, max: 1 });
   const db = drizzle(pool, { schema });

@@ -12,6 +12,7 @@ import { createSession, destroySession, getCurrentUser } from "@/lib/auth/sessio
 import { db } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { clearPresence } from "@/lib/presence-service";
+import { removePushSubscription } from "@/lib/push-service";
 import { getRequestMeta } from "@/lib/request-meta";
 
 export type FormState = { error?: string; fieldErrors?: Record<string, string[] | undefined> } | undefined;
@@ -53,9 +54,12 @@ export async function login(_prev: FormState, formData: FormData): Promise<FormS
   redirect(HOME_PATH);
 }
 
-export async function logout() {
+export async function logout(formData?: FormData) {
   const user = await getCurrentUser();
   if (user) {
+    // Cet appareil ne reçoit plus les notifications du compte.
+    const endpoint = formData?.get("pushEndpoint");
+    if (typeof endpoint === "string" && endpoint) await removePushSubscription(db, user, endpoint);
     await audit({ actorId: user.id, action: "auth.logout", entityType: "user", entityId: user.id });
     // La présence disparaît immédiatement, sans attendre l'expiration.
     await clearPresence(db, user);

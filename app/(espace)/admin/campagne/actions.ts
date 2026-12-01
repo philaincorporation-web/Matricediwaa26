@@ -13,8 +13,9 @@ import { getRequestMeta } from "@/lib/request-meta";
 export type CampaignFormState = { error?: string; ok?: boolean; at?: number } | undefined;
 
 export async function changeCampaignStatus(_prev: CampaignFormState, formData: FormData): Promise<CampaignFormState> {
-  schedulePushDispatch();
   const actor = await requirePermission("campaign.manage");
+  // Après la vérification de session : une requête anonyme ne déclenche rien.
+  schedulePushDispatch();
   const campaignId = z.uuid().safeParse(formData.get("campaignId"));
   const to = z.enum(campaignStatus.enumValues).safeParse(formData.get("to"));
   if (!campaignId.success || !to.success) return { error: "Demande invalide." };
@@ -48,8 +49,9 @@ export type ResetState = { error?: string; ok?: string; at?: number } | undefine
 
 /** Réinitialisation de tous les votes : le droit (Super Admin) est revérifié dans le service. */
 export async function resetVotesAction(_prev: ResetState, formData: FormData): Promise<ResetState> {
-  schedulePushDispatch();
   const actor = await requireUser();
+  // Après la vérification de session : une requête anonyme ne déclenche rien.
+  schedulePushDispatch();
   try {
     const r = await resetAllVotes(
       db,

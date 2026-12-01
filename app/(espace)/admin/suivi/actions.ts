@@ -13,9 +13,10 @@ import { getRequestMeta } from "@/lib/request-meta";
 export type ReopenState = { error?: string; ok?: boolean; at?: number } | undefined;
 
 export async function reopenAction(_prev: ReopenState, formData: FormData): Promise<ReopenState> {
-  schedulePushDispatch();
   // Le rôle Super Admin est revérifié dans reopenEvaluation, depuis la session.
   const user = await requireUser();
+  // Après la vérification de session : une requête anonyme ne déclenche rien.
+  schedulePushDispatch();
   const evaluationId = z.uuid().safeParse(formData.get("evaluationId"));
   if (!evaluationId.success) return { error: "Évaluation invalide.", at: Date.now() };
   try {
@@ -31,8 +32,9 @@ export async function reopenAction(_prev: ReopenState, formData: FormData): Prom
 export type AssignState = { error?: string; ok?: string; at?: number } | undefined;
 
 export async function assignAction(_prev: AssignState, formData: FormData): Promise<AssignState> {
-  schedulePushDispatch();
   const user = await requireUser();
+  // Après la vérification de session : une requête anonyme ne déclenche rien.
+  schedulePushDispatch();
   const categoryId = z.uuid().safeParse(formData.get("categoryId"));
   const jurorIds = z.array(z.uuid()).safeParse(formData.getAll("jurorIds"));
   if (!categoryId.success || !jurorIds.success) return { error: "Demande invalide.", at: Date.now() };
@@ -53,8 +55,9 @@ export type RecusalAdminState = { error?: string; ok?: string; at?: number } | u
 
 /** Déclaration (pour un juré) ou levée d'une récusation par un Super Admin ; le rôle est revérifié dans le service. */
 export async function manageRecusalAction(_prev: RecusalAdminState, formData: FormData): Promise<RecusalAdminState> {
-  schedulePushDispatch();
   const user = await requireUser();
+  // Après la vérification de session : une requête anonyme ne déclenche rien.
+  schedulePushDispatch();
   const nominationId = z.uuid().safeParse(formData.get("nominationId"));
   const jurorId = z.uuid().safeParse(formData.get("jurorId"));
   if (!nominationId.success || !jurorId.success) return { error: "Demande invalide.", at: Date.now() };

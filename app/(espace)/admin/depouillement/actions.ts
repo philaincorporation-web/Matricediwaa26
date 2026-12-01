@@ -27,9 +27,10 @@ async function run(fn: () => Promise<unknown>, ok: string): Promise<CountingStat
 }
 
 export async function countingAction(_prev: CountingState, formData: FormData): Promise<CountingState> {
-  schedulePushDispatch();
   // Le rôle est revérifié dans chaque fonction du service, à partir de la session.
   const user = await requireUser();
+  // Après la vérification de session : une requête anonyme ne déclenche rien.
+  schedulePushDispatch();
   const meta = await getRequestMeta();
   const intent = formData.get("intent");
 

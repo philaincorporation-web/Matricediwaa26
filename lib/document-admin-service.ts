@@ -7,9 +7,10 @@
 import { and, eq, sql } from "drizzle-orm";
 import { can } from "./auth/permissions";
 import { auditLogs, dossierViews, nominationDocumentFiles, nominationDocuments, nominations, nominees } from "./db/schema";
-import type { AnyDb } from "./db/types";
+import type { AnyDb, AnyTx } from "./db/types";
 import { assertCanSeeNomination } from "./dossier-service";
 import type { Actor, RequestMeta } from "./evaluation-service";
+import { resultsFrozen } from "./results-freeze";
 
 export class DocumentError extends Error {}
 
@@ -46,17 +47,25 @@ function cleanKind(raw: unknown): DocumentKindInput {
   return (DOCUMENT_KINDS as readonly string[]).includes(raw as string) ? (raw as DocumentKindInput) : "other";
 }
 
-async function nominationName(db: AnyDb, nominationId: string) {
-  const [row] = await db
+/**
+ * Nomination verrouillée le temps de l'ajout (deux pièces simultanées ne prennent pas la même place),
+ * refusée une fois les résultats validés : le dossier vu par le jury ne change plus.
+ */
+async function nominationForChange(tx: AnyTx, nominationId: string) {
+  const [row] = await tx
     .select({ name: nominees.displayName })
     .from(nominations)
     .innerJoin(nominees, eq(nominees.id, nominations.nomineeId))
-    .where(eq(nominations.id, nominationId));
+    .where(eq(nominations.id, nominationId))
+    .for("update", { of: nominations });
   if (!row) throw new DocumentError("Nomination introuvable.");
+  if (await resultsFrozen(tx)) throw new DocumentError(FROZEN_DOCUMENTS);
   return row.name;
 }
 
-async function nextPosition(db: AnyDb, nominationId: string) {
+const FROZEN_DOCUMENTS = "Les résultats sont validés : les pièces ne peuvent plus changer.";
+
+async function nextPosition(db: AnyDb | AnyTx, nominationId: string) {
   const [{ next }] = await db
     .select({ next: sql<number>`coalesce(max(${nominationDocuments.position}), 0) + 1`.mapWith(Number) })
     .from(nominationDocuments)
@@ -81,9 +90,8 @@ export async function addDocumentLink(
     throw new DocumentError("Adresse invalide.");
   }
   if (url.protocol !== "https:" || url.href.length > 2000) throw new DocumentError("Le lien doit commencer par https://.");
-  const nominee = await nominationName(db, nominationId);
-
   return db.transaction(async (tx) => {
+    const nominee = await nominationForChange(tx, nominationId);
     const [doc] = await tx
       .insert(nominationDocuments)
       .values({ nominationId, kind, name, source: "link", url: url.href, position: await nextPosition(tx, nominationId), addedBy: actor.id })
@@ -114,9 +122,8 @@ export async function addDocumentFile(
   if (input.bytes.length > DOCUMENT_MAX_BYTES) throw new DocumentError("Fichier trop lourd (4 Mo au maximum). Pour un fichier plus lourd, ajoutez plutôt un lien.");
   const mime = sniffDocument(input.bytes);
   if (!mime) throw new DocumentError("Format non accepté : PDF, JPEG, PNG ou WebP.");
-  const nominee = await nominationName(db, nominationId);
-
   return db.transaction(async (tx) => {
+    const nominee = await nominationForChange(tx, nominationId);
     const [doc] = await tx
       .insert(nominationDocuments)
       .values({ nominationId, kind, name, source: "upload", position: await nextPosition(tx, nominationId), addedBy: actor.id })
@@ -141,6 +148,12 @@ export async function removeDocument(db: AnyDb, actor: Actor, documentId: string
     const [doc] = await tx.select().from(nominationDocuments).where(eq(nominationDocuments.id, documentId));
     if (!doc) throw new DocumentError("Pièce introuvable.");
     if (doc.source === "drive") throw new DocumentError("Cette pièce vient du Drive : retirez-la du Drive, puis relancez l'import.");
+    if (await resultsFrozen(tx)) throw new DocumentError(FROZEN_DOCUMENTS);
+    // Les consultations de la pièce disparaissent avec elle : le journal garde qui l'avait ouverte.
+    const viewers = await tx
+      .select({ userId: dossierViews.userId })
+      .from(dossierViews)
+      .where(and(eq(dossierViews.nominationId, doc.nominationId), eq(dossierViews.target, doc.id)));
     await tx.delete(dossierViews).where(and(eq(dossierViews.nominationId, doc.nominationId), eq(dossierViews.target, doc.id)));
     await tx.delete(nominationDocuments).where(eq(nominationDocuments.id, documentId));
     await tx.insert(auditLogs).values({
@@ -148,7 +161,7 @@ export async function removeDocument(db: AnyDb, actor: Actor, documentId: string
       action: "document.removed",
       entityType: "nomination",
       entityId: doc.nominationId,
-      metadata: { name: doc.name },
+      metadata: { name: doc.name, viewedBy: viewers.map((v) => v.userId) },
       ip: meta.ip,
     });
   });

@@ -9,7 +9,9 @@ import { auditLogs, nominationPosters, nominations, nominees } from "./db/schema
 import type { AnyDb } from "./db/types";
 import type { Actor, RequestMeta } from "./evaluation-service";
 import { mergeCode, officialCode } from "./nomination-code";
-import { FROZEN_IDENTITY_MESSAGE, resultsFrozen } from "./results-freeze";
+import { resultsFrozen } from "./results-freeze";
+
+const FROZEN_POSTERS = "Les résultats sont validés : les affiches ne peuvent plus changer.";
 import { MANUAL_POSTER_SOURCE, POSTER_MAX_BYTES, THUMB_MAX_BYTES } from "./poster-frame";
 
 export type PosterSize = "thumb" | "full";
@@ -65,8 +67,7 @@ export async function saveUploadedPoster(
     .innerJoin(nominees, eq(nominees.id, nominations.nomineeId))
     .where(eq(nominations.id, nominationId));
   if (!nomination) throw new PosterError("Nomination introuvable.");
-  const codeChanges = Boolean(code && mergeCode(nomination.code, code) !== nomination.code);
-  if (codeChanges && (await resultsFrozen(db))) throw new PosterError(FROZEN_IDENTITY_MESSAGE);
+  if (await resultsFrozen(db)) throw new PosterError(FROZEN_POSTERS);
 
   const values = {
     thumb,
@@ -95,6 +96,7 @@ export async function saveUploadedPoster(
 export async function removePoster(db: AnyDb, actor: Actor, nominationId: string, meta: RequestMeta) {
   if (!can(actor.role, "nominations.manage")) throw new PosterError("Seule la direction du jury peut changer une affiche.");
   await db.transaction(async (tx) => {
+    if (await resultsFrozen(tx)) throw new PosterError(FROZEN_POSTERS);
     const removed = await tx.delete(nominationPosters).where(eq(nominationPosters.nominationId, nominationId)).returning({ id: nominationPosters.nominationId });
     if (removed.length === 0) throw new PosterError("Cette nomination n'a pas d'affiche.");
     await tx.insert(auditLogs).values({ actorId: actor.id, action: "poster.removed", entityType: "nomination", entityId: nominationId, ip: meta.ip });

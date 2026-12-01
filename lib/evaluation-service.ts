@@ -23,7 +23,7 @@ import {
   users,
   type UserRole,
 } from "./db/schema";
-import { activeNomination } from "./nomination-filters";
+import { activeNomination, inCurrentCampaign } from "./nomination-filters";
 import type { AnyDb, AnyTx } from "./db/types";
 import { computeEvaluation, isValidScore, type Scores } from "./scoring/compute";
 import { CRITERION_CODES, specificCriterionFor, type Criterion, type CriterionCode } from "./scoring/matrix";
@@ -101,7 +101,7 @@ export async function loadEvaluationContext(db: AnyDb, actor: Actor, categoryNum
     .innerJoin(campaigns, eq(campaigns.id, categories.campaignId))
     .innerJoin(nominees, eq(nominees.id, nominations.nomineeId))
     .leftJoin(nominationPosters, eq(nominationPosters.nominationId, nominations.id))
-    .where(and(eq(nominations.id, nominationId), eq(categories.number, categoryNumber)))
+    .where(and(eq(nominations.id, nominationId), eq(categories.number, categoryNumber), inCurrentCampaign()))
     .limit(1);
   if (!row) return null;
   // Nomination retirée : n'existe plus pour le jury ; seul un Super Admin la voit encore (pour la rétablir).
@@ -118,7 +118,18 @@ export async function loadEvaluationContext(db: AnyDb, actor: Actor, categoryNum
       .select({ number: categories.number, name: categories.name })
       .from(nominations)
       .innerJoin(categories, eq(categories.id, nominations.categoryId))
-      .where(and(eq(nominations.nomineeId, row.nominee.id), sql`${nominations.id} <> ${nominationId}`, activeNomination()))
+      .where(
+        and(
+          eq(nominations.nomineeId, row.nominee.id),
+          sql`${nominations.id} <> ${nominationId}`,
+          activeNomination(),
+          eq(categories.campaignId, row.campaign.id),
+          // Un juré ne voit que les autres catégories qui lui sont confiées.
+          actor.role === "juror"
+            ? sql`${categories.id} in (select ja.category_id from jury_assignments ja where ja.user_id = ${actor.id})`
+            : undefined,
+        ),
+      )
       .orderBy(asc(categories.number)),
     db
       .select({ id: nominations.id, name: nominees.displayName })
@@ -206,11 +217,13 @@ export function accessMessage(access: EvaluationAccess) {
   return access.canEvaluate ? null : ACCESS_MESSAGES[access.reason];
 }
 
-async function isAssigned(db: AnyDb | AnyTx, userId: string, categoryId: string) {
-  const [a] = await db
+async function isAssigned(db: AnyDb | AnyTx, userId: string, categoryId: string, lock = false) {
+  const query = db
     .select({ u: juryAssignments.userId })
     .from(juryAssignments)
     .where(and(eq(juryAssignments.userId, userId), eq(juryAssignments.categoryId, categoryId)));
+  // Verrouillé pendant un vote : une récusation simultanée attend (voir declareRecusal).
+  const [a] = lock ? await query.for("update") : await query;
   return Boolean(a);
 }
 
@@ -259,7 +272,7 @@ export async function saveEvaluation(db: AnyDb, actor: Actor, input: SaveInput, 
       .where(and(eq(nominations.id, input.nominationId), activeNomination()))
       // Verrou partagé : une clôture du vote attend la fin de cet enregistrement (et inversement).
       .for("share", { of: campaigns });
-    if (!ctx || !(await isAssigned(tx, actor.id, ctx.category.id))) {
+    if (!ctx || !(await isAssigned(tx, actor.id, ctx.category.id, true))) {
       throw new EvaluationError("Nomination introuvable.");
     }
     const [recusal] = await tx
@@ -464,10 +477,12 @@ export async function reopenEvaluation(db: AnyDb, actor: Actor, evaluationId: st
   await db.transaction(async (tx) => {
     const [ev] = await tx.select().from(evaluations).where(eq(evaluations.id, evaluationId)).for("update");
     if (!ev) throw new EvaluationError("Évaluation introuvable.");
+    // Une présidente qui vote ne rouvre pas sa propre évaluation : une autre personne de la direction doit le faire.
+    if (ev.jurorId === actor.id) throw new EvaluationError("Vous ne pouvez pas rouvrir votre propre évaluation.");
     if (!SUBMITTED_STATUSES.includes(ev.status as (typeof SUBMITTED_STATUSES)[number])) {
       throw new EvaluationError("Seule une évaluation soumise peut être rouverte.");
     }
-    const [campaign] = await tx.select().from(campaigns).where(eq(campaigns.id, ev.campaignId));
+    const [campaign] = await tx.select().from(campaigns).where(eq(campaigns.id, ev.campaignId)).for("share");
     if (campaign.status !== "open") throw new EvaluationError("La campagne doit être ouverte pour permettre une correction.");
 
     const scores = await tx.select().from(evaluationScores).where(eq(evaluationScores.evaluationId, ev.id));

@@ -13,6 +13,8 @@ const nextConfig: NextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          // Une page qui ouvre l'application ne garde aucune prise sur sa fenêtre.
+          { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
         ],
       },
       {

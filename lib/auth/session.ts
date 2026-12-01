@@ -7,7 +7,7 @@ import { cache } from "react";
 import { db } from "@/lib/db";
 import { sessions, users, type UserRole } from "@/lib/db/schema";
 import { getRequestMeta } from "@/lib/request-meta";
-import { LOGIN_PATH, SESSION_COOKIE, SESSION_TTL_MS } from "./constants";
+import { LOGIN_PATH, SECURE_COOKIES, SESSION_COOKIE, SESSION_TTL_MS } from "./constants";
 import { can, type Permission } from "./permissions";
 import { generateToken, hashToken } from "./tokens";
 
@@ -31,7 +31,7 @@ export async function createSession(userId: string) {
 
   (await cookies()).set(SESSION_COOKIE, token, {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: SECURE_COOKIES,
     sameSite: "lax",
     path: "/",
     expires: expiresAt,

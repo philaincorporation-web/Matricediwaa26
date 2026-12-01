@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { apiError, apiUser, isSameOrigin, json } from "@/lib/api";
+import { apiError, apiUser, isFromOwnSite, isSameOrigin, json } from "@/lib/api";
 import { ChatError, listMessages, markChatRead, MESSAGE_MAX, oldestMessageSeq, postMessage } from "@/lib/chat-service";
 import { db } from "@/lib/db";
 
@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   if (!after.success) return apiError(400, "Curseur invalide.");
   try {
     const messages = await listMessages(db, user, { afterSeq: after.data || undefined });
-    if (params.get("read") === "1" && messages.length > 0) {
+    if (params.get("read") === "1" && messages.length > 0 && isFromOwnSite(request)) {
       await markChatRead(db, user, messages[messages.length - 1].seq);
     }
     // oldestSeq : les écrans retirent les messages plus anciens (chat vidé par un Super Admin).

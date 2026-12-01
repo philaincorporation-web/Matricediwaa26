@@ -21,9 +21,10 @@ export type EvaluationFormState =
   | undefined;
 
 export async function saveEvaluationAction(_prev: EvaluationFormState, formData: FormData): Promise<EvaluationFormState> {
-  schedulePushDispatch();
   // L'utilisateur est relu depuis la session : rien de ce qu'envoie le navigateur ne désigne le juré.
   const user = await requireUser();
+  // Après la vérification de session : une requête anonyme ne déclenche rien.
+  schedulePushDispatch();
   const nominationId = z.uuid().safeParse(formData.get("nominationId"));
   if (!nominationId.success) return { error: "Nomination invalide." };
 
@@ -55,8 +56,9 @@ export type RecusalFormState = { error?: string; ok?: boolean; draftDiscarded?: 
 
 /** Déclaration d'un conflit d'intérêts par le juré lui-même (le juré est lu depuis la session). */
 export async function declareRecusalAction(_prev: RecusalFormState, formData: FormData): Promise<RecusalFormState> {
-  schedulePushDispatch();
   const user = await requireUser();
+  // Après la vérification de session : une requête anonyme ne déclenche rien.
+  schedulePushDispatch();
   const nominationId = z.uuid().safeParse(formData.get("nominationId"));
   if (!nominationId.success) return { error: "Nomination invalide.", at: Date.now() };
   try {

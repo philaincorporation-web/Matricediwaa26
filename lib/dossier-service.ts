@@ -8,6 +8,7 @@ import { categories, dossierViews, juryAssignments, nominationDocuments, nominat
 import type { AnyDb } from "./db/types";
 import type { Actor } from "./evaluation-service";
 import { cleanFicheStatus, cleanFicheText, juryVisibleSources } from "./fiche-cleanup";
+import { inCurrentCampaign } from "./nomination-filters";
 
 export class DossierError extends Error {}
 
@@ -21,7 +22,8 @@ export async function assertCanSeeNomination(db: AnyDb, actor: Actor, nomination
   const [row] = await db
     .select({ categoryId: nominations.categoryId, withdrawnAt: nominations.withdrawnAt })
     .from(nominations)
-    .where(eq(nominations.id, nominationId));
+    .innerJoin(categories, eq(categories.id, nominations.categoryId))
+    .where(and(eq(nominations.id, nominationId), inCurrentCampaign()));
   if (!row || (row.withdrawnAt && !can(actor.role, "nominations.manage"))) throw new DossierError("Dossier introuvable.");
   if (actor.role === "juror") {
     const [a] = await db
@@ -83,7 +85,14 @@ export async function getDossier(db: AnyDb, actor: Actor, nominationId: string) 
  * Enregistre l'ouverture de la fiche complète ou d'une pièce, et renvoie l'adresse Drive à ouvrir.
  * L'adresse est toujours reconstruite à partir de la base, jamais reprise de la requête.
  */
-export async function openDossierTarget(db: AnyDb, actor: Actor, nominationId: string, target: string): Promise<string> {
+export async function openDossierTarget(
+  db: AnyDb,
+  actor: Actor,
+  nominationId: string,
+  target: string,
+  /** false : l'ouverture vient d'un autre site, elle n'est pas comptée comme une consultation du juré. */
+  record = true,
+): Promise<string> {
   await assertCanSeeNomination(db, actor, nominationId);
   let url: string;
   if (target === FICHE_TARGET) {
@@ -102,6 +111,7 @@ export async function openDossierTarget(db: AnyDb, actor: Actor, nominationId: s
     url = documentUrl(nominationId, target, doc);
   }
 
+  if (!record) return url;
   await db
     .insert(dossierViews)
     .values({ userId: actor.id, nominationId, target })

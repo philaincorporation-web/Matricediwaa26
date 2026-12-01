@@ -85,7 +85,7 @@ export type PushTarget = { endpoint: string; keys: { p256dh: string; auth: strin
 export type PushSender = (target: PushTarget, payload: PushPayload) => Promise<{ statusCode: number }>;
 
 /** Lien interne uniquement : une notification ne renvoie jamais vers un autre site. */
-const safeHref = (href: string | null) => (href && href.startsWith("/") && !href.startsWith("//") ? href : "/notifications");
+const safeHref = (href: string | null) => (href && href.startsWith("/") && !href.startsWith("//") && !href.includes("\\") ? href : "/notifications");
 
 /** Les annonces de vote se remplacent sur l'écran de verrouillage au lieu de s'empiler. */
 const tagFor = (n: { id: string; type: string }) => (n.type === "evaluation.cast" ? "diwaa-votes" : `diwaa-${n.id}`);

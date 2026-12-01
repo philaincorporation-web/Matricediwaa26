@@ -22,6 +22,16 @@ export async function apiUser(): Promise<SessionUser | Response> {
  * Protection CSRF des requêtes qui modifient des données : l'origine doit être celle de l'application.
  * (Le cookie de session est déjà SameSite=Lax ; ceci ajoute une seconde barrière.)
  */
+/**
+ * Requête lancée depuis l'application elle-même (ou saisie directement) : un lien posé sur un autre site
+ * peut ouvrir une adresse, mais ne doit rien enregistrer au nom de la personne connectée.
+ * Sans l'en-tête Sec-Fetch-Site (navigateur ancien), la requête est acceptée.
+ */
+export function isFromOwnSite(request: Request): boolean {
+  const site = request.headers.get("sec-fetch-site");
+  return site === null || site === "same-origin" || site === "none";
+}
+
 export function isSameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   if (!origin) return false;

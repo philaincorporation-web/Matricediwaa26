@@ -12,7 +12,7 @@ export type RawFilters = { groupe?: string; auteur?: string; du?: string; au?: s
 export function parseAuditFilters(raw: RawFilters): { filters: AuditFilters; clean: RawFilters } {
   const filters: AuditFilters = {};
   const clean: RawFilters = {};
-  if (raw.groupe && raw.groupe in AUDIT_GROUPS) {
+  if (raw.groupe && Object.hasOwn(AUDIT_GROUPS, raw.groupe)) {
     filters.group = raw.groupe as AuditGroup;
     clean.groupe = raw.groupe;
   }

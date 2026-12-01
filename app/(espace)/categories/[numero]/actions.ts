@@ -18,8 +18,9 @@ const field = (formData: FormData, name: string) => {
 };
 
 export async function addNominationAction(_prev: AddNominationState, formData: FormData): Promise<AddNominationState> {
-  schedulePushDispatch();
   const user = await requireUser();
+  // Après la vérification de session : une requête anonyme ne déclenche rien.
+  schedulePushDispatch();
   const categoryId = z.uuid().safeParse(formData.get("categoryId"));
   if (!categoryId.success) return { error: "Catégorie invalide.", at: Date.now() };
   try {

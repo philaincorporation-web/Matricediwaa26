@@ -72,6 +72,12 @@ export async function declareRecusal(
     if (pair.campaignStatus !== "preparation" && pair.campaignStatus !== "open") {
       throw new RecusalError("La notation est clôturée : les récusations ne peuvent plus être modifiées.");
     }
+    // Même verrou que l'enregistrement d'un vote : récusation et première soumission ne peuvent pas se croiser.
+    await tx
+      .select({ u: juryAssignments.userId })
+      .from(juryAssignments)
+      .where(and(eq(juryAssignments.userId, jurorId), eq(juryAssignments.categoryId, pair.categoryId)))
+      .for("update");
 
     const [ev] = await tx
       .select({ id: evaluations.id, status: evaluations.status })

@@ -27,13 +27,15 @@ export async function verifyPassword(password: string, stored: string | null): P
   if (!stored) return false;
   const [algo, n, r, p, saltB64, hashB64] = stored.split("$");
   if (algo !== "scrypt" || !saltB64 || !hashB64) return false;
+  // Paramètres bornés : une ligne abîmée échoue tout de suite au lieu de lancer un calcul démesuré.
+  const params = { N: Number(n), r: Number(r), p: Number(p) };
+  const valid =
+    Number.isInteger(params.N) && params.N >= 2 ** 14 && params.N <= 2 ** 16 && (params.N & (params.N - 1)) === 0 &&
+    Number.isInteger(params.r) && params.r >= 8 && params.r <= 16 &&
+    Number.isInteger(params.p) && params.p >= 1 && params.p <= 4;
+  if (!valid) return false;
   const expected = Buffer.from(hashB64, "base64url");
-  const actual = await derive(password, Buffer.from(saltB64, "base64url"), {
-    N: Number(n),
-    r: Number(r),
-    p: Number(p),
-    maxmem: MAXMEM,
-  });
+  const actual = await derive(password, Buffer.from(saltB64, "base64url"), { ...params, maxmem: MAXMEM });
   return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 

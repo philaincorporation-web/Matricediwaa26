@@ -8,7 +8,11 @@ import { Pool } from "pg";
 import * as schema from "../lib/db/schema";
 import { importPostersFromSite, type BinaryFetcher } from "../lib/poster-import";
 
-const fetcher: BinaryFetcher = (url) => fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (DIWAA jury import)" } });
+const fetcher: BinaryFetcher = (url) => fetch(url, {
+    headers: { "User-Agent": "Mozilla/5.0 (DIWAA jury import)" },
+    // Pas de redirection : seul le site officiel vérifié est lu.
+    redirect: "error",
+  });
 
 async function main() {
   const url = process.env.DATABASE_URL_UNPOOLED ?? process.env.DATABASE_URL;

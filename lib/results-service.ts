@@ -69,8 +69,10 @@ export type CategoryResult = {
   hasTie: boolean;
 };
 
-async function latestCampaign(db: AnyDb | AnyTx): Promise<CampaignRow | null> {
-  const [c] = await db.select().from(campaigns).orderBy(desc(campaigns.year)).limit(1);
+async function latestCampaign(db: AnyDb | AnyTx, lock = false): Promise<CampaignRow | null> {
+  const query = db.select().from(campaigns).orderBy(desc(campaigns.year)).limit(1);
+  // Verrouillée dans les actions de la direction : deux actions simultanées ne se croisent pas.
+  const [c] = lock ? await query.for("update") : await query;
   return c ?? null;
 }
 
@@ -194,11 +196,24 @@ export async function computeResults(db: AnyDb | AnyTx, campaign: CampaignRow): 
   });
 }
 
-/** Empreinte canonique des résultats : identique tant que rien ne change, quelle que soit la machine. */
-export function fingerprintOf(campaign: Pick<CampaignRow, "id" | "quorum">, results: CategoryResult[]): string {
+/**
+ * Empreinte canonique des résultats : identique tant que rien ne change, quelle que soit la machine.
+ * Version 2 : le nom affiché des nominées en fait partie (un nom changé après validation se voit).
+ * La version 1 (sans les noms) reste reconnue pour les résultats validés avant ce changement.
+ */
+export function fingerprintOf(campaign: Pick<CampaignRow, "id" | "quorum">, results: CategoryResult[], version: 1 | 2 = 2): string {
   const rows = results
     .flatMap((c) => c.nominations)
-    .map((n) => [n.nominationId, n.rank, n.average === null ? null : n.average.toFixed(4), n.submitted, n.expected, n.quorumMet, n.tied])
+    .map((n) => [
+      n.nominationId,
+      n.rank,
+      n.average === null ? null : n.average.toFixed(4),
+      n.submitted,
+      n.expected,
+      n.quorumMet,
+      n.tied,
+      ...(version === 2 ? [n.nomineeName] : []),
+    ])
     .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
   const canonical = JSON.stringify({ campaign: campaign.id, method: CONSOLIDATION_METHOD, quorum: campaign.quorum, rows });
   return createHash("sha256").update(canonical).digest("hex");
@@ -225,7 +240,9 @@ export async function getCounting(db: AnyDb, actor: Actor) {
     results,
     fingerprint,
     // Les résultats ne peuvent plus changer après clôture : on vérifie que le calcul retrouve l'empreinte validée.
-    integrity: campaign.resultsFingerprint ? campaign.resultsFingerprint === fingerprint : null,
+    integrity: campaign.resultsFingerprint
+      ? campaign.resultsFingerprint === fingerprint || campaign.resultsFingerprint === fingerprintOf(campaign, results, 1)
+      : null,
     method: CONSOLIDATION_METHOD,
     tiePolicy: TIE_POLICY,
   };
@@ -294,7 +311,7 @@ export async function setQuorum(db: AnyDb, actor: Actor, value: number | null, m
     throw new ResultsError("Le quorum doit être un nombre entier d'évaluations, de 1 à 100.");
   }
   await db.transaction(async (tx) => {
-    const campaign = await latestCampaign(tx);
+    const campaign = await latestCampaign(tx, true);
     if (!campaign) throw new ResultsError("Campagne introuvable.");
     if (campaign.status === "results_validated" || campaign.status === "results_published") {
       throw new ResultsError("Les résultats sont validés : le quorum ne peut plus changer.");
@@ -315,7 +332,7 @@ export async function setQuorum(db: AnyDb, actor: Actor, value: number | null, m
 export async function validateResults(db: AnyDb, actor: Actor, meta: RequestMeta) {
   assertSuperAdmin(actor);
   return db.transaction(async (tx) => {
-    const campaign = await latestCampaign(tx);
+    const campaign = await latestCampaign(tx, true);
     if (!campaign) throw new ResultsError("Campagne introuvable.");
     if (campaign.status !== "counting_authorized") throw new ResultsError("Les résultats ne peuvent être validés qu'après autorisation du dépouillement.");
 
@@ -364,7 +381,7 @@ export async function revokeValidation(db: AnyDb, actor: Actor, reason: string, 
   const motive = reason.trim();
   if (motive.length < 10) throw new ResultsError("Le motif doit être explicite (10 caractères minimum).");
   await db.transaction(async (tx) => {
-    const campaign = await latestCampaign(tx);
+    const campaign = await latestCampaign(tx, true);
     if (!campaign || campaign.status !== "results_validated") throw new ResultsError("Aucune validation à annuler.");
     await tx.delete(campaignResults).where(eq(campaignResults.campaignId, campaign.id));
     await tx
@@ -385,7 +402,7 @@ export async function revokeValidation(db: AnyDb, actor: Actor, reason: string, 
 export async function publishResults(db: AnyDb, actor: Actor, meta: RequestMeta) {
   assertSuperAdmin(actor);
   await db.transaction(async (tx) => {
-    const campaign = await latestCampaign(tx);
+    const campaign = await latestCampaign(tx, true);
     if (!campaign || campaign.status !== "results_validated") throw new ResultsError("Seuls des résultats validés peuvent être publiés.");
     await tx.update(campaigns).set({ status: "results_published", resultsPublishedAt: new Date() }).where(eq(campaigns.id, campaign.id));
     await tx.insert(auditLogs).values({

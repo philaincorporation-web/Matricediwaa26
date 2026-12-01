@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { logout } from "@/app/actions/auth";
+import { PushEndpointField } from "@/components/push-endpoint-field";
 import { Avatar } from "@/components/avatar";
 import { PageHeader, SkeletonBlock } from "@/components/page-header";
 import { ROLE_LABELS } from "@/lib/auth/permissions";
@@ -58,6 +59,7 @@ async function Profile() {
         <PushSettings vapidPublicKey={vapidPublicKey()} />
       </div>
       <form action={logout} className="mt-6">
+        <PushEndpointField />
         <button type="submit" className="btn btn-ghost">
           Se déconnecter
         </button>

@@ -17,6 +17,10 @@ import {
   users,
 } from "./db/schema";
 import { activeNomination } from "./nomination-filters";
+
+/** Une fois le dépouillement autorisé, les affectations ne bougent plus : elles fixent le nombre d'évaluations attendues. */
+const ASSIGNMENTS_LOCKED = ["counting_authorized", "results_validated", "results_published"];
+const LOCKED_MESSAGE = "Le dépouillement a commencé : les affectations ne peuvent plus changer.";
 import type { AnyDb } from "./db/types";
 import { consultedPairs } from "./dossier-service";
 import type { Actor } from "./evaluation-service";
@@ -236,8 +240,14 @@ export async function setCategoryAssignments(
   const wanted = [...new Set(jurorIds)];
 
   return db.transaction(async (tx) => {
-    const [category] = await tx.select({ id: categories.id }).from(categories).where(eq(categories.id, categoryId)).for("update");
+    const [category] = await tx
+      .select({ id: categories.id, status: campaigns.status })
+      .from(categories)
+      .innerJoin(campaigns, eq(campaigns.id, categories.campaignId))
+      .where(eq(categories.id, categoryId))
+      .for("update", { of: categories });
     if (!category) throw new AssignmentError("Catégorie introuvable.");
+    if (ASSIGNMENTS_LOCKED.includes(category.status)) throw new AssignmentError(LOCKED_MESSAGE);
 
     if (wanted.length > 0) {
       const valid = await tx
@@ -321,8 +331,9 @@ export async function assignAllCategories(db: AnyDb, actor: Actor, userId: strin
     if (!(VOTING_ROLES as readonly string[]).includes(member.role)) {
       throw new AssignmentError("Seuls les membres du jury qui votent reçoivent des catégories.");
     }
-    const [campaign] = await tx.select({ id: campaigns.id }).from(campaigns).orderBy(sql`${campaigns.year} desc`).limit(1);
+    const [campaign] = await tx.select({ id: campaigns.id, status: campaigns.status }).from(campaigns).orderBy(sql`${campaigns.year} desc`).limit(1);
     if (!campaign) throw new AssignmentError("Aucune campagne.");
+    if (ASSIGNMENTS_LOCKED.includes(campaign.status)) throw new AssignmentError(LOCKED_MESSAGE);
     const cats = await tx.select({ id: categories.id }).from(categories).where(eq(categories.campaignId, campaign.id));
     const added = cats.length
       ? await tx
