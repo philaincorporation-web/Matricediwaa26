@@ -127,6 +127,13 @@ function LateJurors({ jurors, remindersOpen, status }: { jurors: LateJurorView[]
   const [state, action, pending] = useActionState(remindAction, undefined);
   const [open, setOpen] = useState<string | null>(null);
   const anyToRemind = jurors.some((j) => j.canRemind);
+  // Raison affichée sur les boutons grisés quand la notation n'est pas ouverte.
+  const closedReason =
+    status === "closed"
+      ? "Notation clôturée : rouvrez-la depuis Paramètres de campagne pour pouvoir relancer."
+      : status === "preparation"
+        ? "Notation pas encore ouverte : les relances seront possibles à son ouverture."
+        : "Dépouillement commencé : les jurés ne peuvent plus voter, une relance ne servirait à rien.";
 
   return (
     <div className="mt-6 border-t border-line pt-5">
@@ -135,15 +142,17 @@ function LateJurors({ jurors, remindersOpen, status }: { jurors: LateJurorView[]
           <p className="text-sm font-semibold">Évaluations manquantes par juré</p>
           <p className="text-xs text-muted">Visible par les Super Admins. Une relance envoie une notification (et un e-mail si l&apos;envoi est en place).</p>
         </div>
-        {jurors.length > 0 && remindersOpen && (
+        {jurors.length > 0 && (
           <form action={action}>
             <button
               type="submit"
-              disabled={pending || !anyToRemind}
+              disabled={pending || !remindersOpen || !anyToRemind}
+              title={remindersOpen ? undefined : closedReason}
+              aria-describedby={remindersOpen ? undefined : "reminders-closed"}
               onClick={(e) => {
                 if (!window.confirm(`Relancer les ${jurors.length} membres du jury qui ont des évaluations en attente ?`)) e.preventDefault();
               }}
-              className="btn btn-gold !px-4 !py-2 text-sm"
+              className="btn btn-gold !px-4 !py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
             >
               {pending ? "Envoi…" : "Relancer tout le monde"}
             </button>
@@ -152,12 +161,16 @@ function LateJurors({ jurors, remindersOpen, status }: { jurors: LateJurorView[]
       </div>
 
       {!remindersOpen && jurors.length > 0 && (
-        <p className="mt-3 rounded-2xl bg-champagne px-4 py-3 text-sm">
-          {status === "closed"
-            ? "La notation est clôturée : pour qu'ils puissent voter, rouvrez-la depuis Paramètres de campagne, puis relancez-les."
-            : status === "preparation"
-              ? "La notation n'est pas encore ouverte : les relances seront possibles à son ouverture."
-              : "Le dépouillement a commencé : les jurés ne peuvent plus voter."}
+        <p id="reminders-closed" className="mt-3 flex items-start gap-2.5 rounded-2xl bg-champagne px-4 py-3 text-sm">
+          <span aria-hidden className="mt-1.5 size-2 shrink-0 rounded-full bg-gold" />
+          <span>
+            <strong className="block">Relances indisponibles pour le moment</strong>
+            {status === "closed"
+              ? "La notation est clôturée. Pour que ces jurés puissent encore voter, rouvrez-la depuis Paramètres de campagne, puis relancez-les."
+              : status === "preparation"
+                ? "La notation n'est pas encore ouverte. Les relances seront possibles dès son ouverture."
+                : "Le dépouillement a commencé : les jurés ne peuvent plus voter, une relance ne leur permettrait rien. Pour classer les nominées malgré les votes manquants, fixez un quorum chiffré plus haut."}
+          </span>
         </p>
       )}
       {state?.ok && <p className="mt-3 rounded-2xl bg-success/10 px-4 py-2.5 text-sm font-medium text-success">{state.ok}</p>}
@@ -180,19 +193,18 @@ function LateJurors({ jurors, remindersOpen, status }: { jurors: LateJurorView[]
                 <button type="button" onClick={() => setOpen(open === j.id ? null : j.id)} className="text-sm font-semibold text-gold-ink hover:underline">
                   {open === j.id ? "Masquer" : "Voir le détail"}
                 </button>
-                {remindersOpen && (
-                  <form action={action}>
-                    <input type="hidden" name="userId" value={j.id} />
-                    <button
-                      type="submit"
-                      disabled={pending || !j.canRemind}
-                      title={j.canRemind ? undefined : "Déjà relancé dans l'heure"}
-                      className="btn btn-ghost !px-3 !py-1.5 text-xs"
-                    >
-                      {j.canRemind ? "Relancer" : "Relancé"}
-                    </button>
-                  </form>
-                )}
+                <form action={action}>
+                  <input type="hidden" name="userId" value={j.id} />
+                  <button
+                    type="submit"
+                    disabled={pending || !j.canRemind}
+                    title={!remindersOpen ? closedReason : j.canRemind ? undefined : "Déjà relancé dans l'heure"}
+                    aria-describedby={remindersOpen ? undefined : "reminders-closed"}
+                    className="btn btn-ghost !px-3 !py-1.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {remindersOpen && !j.canRemind ? "Relancé" : "Relancer"}
+                  </button>
+                </form>
               </div>
               {open === j.id && (
                 <ul className="mt-2 flex flex-wrap gap-1.5">
