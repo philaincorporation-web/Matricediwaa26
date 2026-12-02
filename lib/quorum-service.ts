@@ -10,8 +10,8 @@
  */
 import { and, asc, desc, eq, inArray, max, sql } from "drizzle-orm";
 import { can, VOTING_ROLES } from "./auth/permissions";
-import { auditLogs, campaigns, categories, evaluations, juryAssignments, juryRecusals, nominations, nominees, notifications, users } from "./db/schema";
-import type { AnyDb } from "./db/types";
+import { auditLogs, campaignResults, campaigns, categories, evaluations, juryAssignments, juryRecusals, nominations, nominees, notifications, users } from "./db/schema";
+import type { AnyDb, AnyTx } from "./db/types";
 import type { Actor, RequestMeta } from "./evaluation-service";
 import { activeNomination } from "./nomination-filters";
 import { computeResults } from "./results-service";
@@ -49,7 +49,7 @@ async function latestCampaign(db: AnyDb) {
 }
 
 /** Évaluations encore attendues, par juré actif (hors récusations), dans l'ordre des catégories. */
-async function missingByJuror(db: AnyDb, campaignId: string) {
+export async function missingByJuror(db: AnyDb | AnyTx, campaignId: string) {
   const rows = await db
     .select({
       userId: users.id,
@@ -199,4 +199,78 @@ export async function remindJurors(
     });
   });
   return { sent, skipped: wanted.length - due.length };
+}
+
+/* ───────────── Annuler le dépouillement et rouvrir la notation ───────────── */
+
+/** Nombre d'évaluations en attente par juré (sans noms ni nominées) : visible de toute la direction. */
+export async function lateJurorCounts(db: AnyDb, campaignId: string) {
+  return (await missingByJuror(db, campaignId)).map((j) => ({ id: j.id, missing: j.missing.length }));
+}
+
+
+export const REOPEN_REASON_MIN = 10;
+
+/**
+ * Retour de « dépouillement autorisé » à « notation ouverte », pour laisser les retardataires voter.
+ * Direction uniquement, motif obligatoire, journalisé. Impossible une fois les résultats validés
+ * (il faut d'abord annuler la validation). Les évaluations déjà soumises ne changent pas.
+ * La date de clôture est remplacée par celle choisie, ou retirée si elle était déjà passée.
+ * Les jurés qui ont des évaluations en attente sont prévenus.
+ */
+export async function reopenVoting(
+  db: AnyDb,
+  actor: Actor,
+  input: { reason: string; closesAt?: Date | null },
+  meta: RequestMeta,
+  now = new Date(),
+) {
+  if (!can(actor.role, "campaign.manage")) throw new QuorumError("Accès refusé.");
+  const reason = input.reason.trim();
+  if (reason.length < REOPEN_REASON_MIN) throw new QuorumError(`Indiquez le motif (${REOPEN_REASON_MIN} caractères minimum).`);
+  if (input.closesAt && input.closesAt.getTime() <= now.getTime()) throw new QuorumError("La nouvelle date de clôture doit être dans le futur.");
+
+  return db.transaction(async (tx) => {
+    const [campaign] = await tx.select().from(campaigns).orderBy(desc(campaigns.year)).limit(1).for("update");
+    if (!campaign) throw new QuorumError("Aucune campagne.");
+    if (campaign.status === "results_validated" || campaign.status === "results_published") {
+      throw new QuorumError("Les résultats sont validés : annulez d'abord la validation, puis rouvrez la notation.");
+    }
+    if (campaign.status !== "counting_authorized") throw new QuorumError("Le dépouillement n'est pas en cours.");
+
+    const closesAt = input.closesAt ?? (campaign.closesAt && campaign.closesAt.getTime() <= now.getTime() ? null : campaign.closesAt);
+    await tx.delete(campaignResults).where(eq(campaignResults.campaignId, campaign.id));
+    await tx
+      .update(campaigns)
+      .set({ status: "open", closesAt, resultsFingerprint: null, resultsValidatedAt: null, resultsValidatedBy: null })
+      .where(eq(campaigns.id, campaign.id));
+
+    const late = await missingByJuror(tx, campaign.id);
+    const until = closesAt
+      ? ` jusqu'au ${new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Africa/Libreville" }).format(closesAt)}`
+      : "";
+    if (late.length > 0) {
+      await tx.insert(notifications).values(
+        late.map((j) => {
+          const n = j.missing.length;
+          return {
+            userId: j.id,
+            type: "voting.reopened",
+            title: "La notation est rouverte",
+            body: `Il vous reste ${n} évaluation${n > 1 ? "s" : ""} à soumettre${until}. Merci de les compléter.`,
+            href: j.missing[0].href,
+          };
+        }),
+      );
+    }
+    await tx.insert(auditLogs).values({
+      actorId: actor.id,
+      action: "counting.cancelled",
+      entityType: "campaign",
+      entityId: campaign.id,
+      metadata: { reason, closesAt: closesAt?.toISOString() ?? null, notified: late.length },
+      ip: meta.ip,
+    });
+    return { notified: late.length, closesAt };
+  });
 }

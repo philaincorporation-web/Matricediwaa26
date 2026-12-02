@@ -133,7 +133,7 @@ function LateJurors({ jurors, remindersOpen, status }: { jurors: LateJurorView[]
       ? "Notation clôturée : rouvrez-la depuis Paramètres de campagne pour pouvoir relancer."
       : status === "preparation"
         ? "Notation pas encore ouverte : les relances seront possibles à son ouverture."
-        : "Dépouillement commencé : les jurés ne peuvent plus voter, une relance ne servirait à rien.";
+        : "Dépouillement commencé : rouvrez d'abord la notation pour pouvoir relancer.";
 
   return (
     <div className="mt-6 border-t border-line pt-5">
@@ -169,7 +169,7 @@ function LateJurors({ jurors, remindersOpen, status }: { jurors: LateJurorView[]
               ? "La notation est clôturée. Pour que ces jurés puissent encore voter, rouvrez-la depuis Paramètres de campagne, puis relancez-les."
               : status === "preparation"
                 ? "La notation n'est pas encore ouverte. Les relances seront possibles dès son ouverture."
-                : "Le dépouillement a commencé : les jurés ne peuvent plus voter, une relance ne leur permettrait rien. Pour classer les nominées malgré les votes manquants, fixez un quorum chiffré plus haut."}
+                : "Le dépouillement a commencé : les jurés ne peuvent plus voter. Deux possibilités : fixer un quorum chiffré plus haut pour classer les nominées malgré les votes manquants, ou « Rouvrir la notation » (en haut de la page) pour laisser les retardataires voter, puis les relancer."}
           </span>
         </p>
       )}

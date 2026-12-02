@@ -11,7 +11,8 @@ import { formatPoints } from "@/lib/scoring/compute";
 import { CONFIRM_WORDS } from "./confirm-words";
 import { CountingButton, QuorumForm } from "./counting-controls";
 import { QuorumPanel } from "./quorum-panel";
-import { getQuorumOverview } from "@/lib/quorum-service";
+import { ReopenVoting } from "./reopen-voting";
+import { getQuorumOverview, lateJurorCounts } from "@/lib/quorum-service";
 
 export const metadata: Metadata = { title: "Dépouillement" };
 
@@ -36,6 +37,8 @@ async function Counting() {
   const user = await requireUser();
   if (!can(user.role, "results.view")) return <AccessDenied />;
   const [data, overview] = await Promise.all([getCounting(db, user), getQuorumOverview(db, user)]);
+  // Jurés en retard (comptes seuls) : utile pour décider de rouvrir la notation.
+  const lateJurors = data?.campaign.status === "counting_authorized" ? await lateJurorCounts(db, data.campaign.id) : [];
   if (!data) return <EmptyState title="Aucune campagne configurée." />;
   const quorumPanel = overview && (
     <QuorumPanel
@@ -103,7 +106,7 @@ async function Counting() {
                   variant="gold"
                   points={[
                     "Les Super Admins pourront voir les résultats et les notes de chaque juré.",
-                    "La notation ne pourra plus être rouverte, ni aucune évaluation modifiée.",
+                    "La notation sera fermée. Elle pourra être rouverte avec un motif tant que les résultats ne sont pas validés.",
                   ]}
                 />
               </div>
@@ -197,6 +200,12 @@ async function Counting() {
                     : "Aucune égalité.",
                   "Les résultats seront figés et le quorum ne pourra plus changer.",
                 ]}
+              />
+            )}
+            {campaign.status === "counting_authorized" && can(user.role, "campaign.manage") && (
+              <ReopenVoting
+                lateJurors={lateJurors.length}
+                missing={lateJurors.reduce((s, j) => s + j.missing, 0)}
               />
             )}
             {campaign.status === "results_validated" && (

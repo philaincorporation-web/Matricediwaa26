@@ -8,7 +8,9 @@ import { appOrigin } from "@/lib/app-origin";
 import { db } from "@/lib/db";
 import { mailConfigured, sendMail } from "@/lib/mailer";
 import { schedulePushDispatch } from "@/lib/push";
-import { QuorumError, remindJurors } from "@/lib/quorum-service";
+import { matchesConfirmWord } from "@/lib/confirm-word";
+import { QuorumError, remindJurors, reopenVoting } from "@/lib/quorum-service";
+import { REOPEN_CONFIRM_WORD } from "./confirm-words";
 import { getRequestMeta } from "@/lib/request-meta";
 
 export type RemindState = { error?: string; ok?: string; at?: number } | undefined;
@@ -43,6 +45,35 @@ export async function remindAction(_prev: RemindState, formData: FormData): Prom
       .filter(Boolean)
       .join(" · ");
     return { ok: `Relance envoyée à ${who}${extra ? ` · ${extra}` : ""}.`, at: Date.now() };
+  } catch (e) {
+    if (e instanceof QuorumError) return { error: e.message, at: Date.now() };
+    throw e;
+  }
+}
+
+export type ReopenState = { error?: string; ok?: string; at?: number } | undefined;
+
+/** Annule le dépouillement et rouvre la notation, avec motif, mot de confirmation et nouvelle date de clôture facultative. */
+export async function reopenVotingAction(_prev: ReopenState, formData: FormData): Promise<ReopenState> {
+  const user = await requireUser();
+  if (!matchesConfirmWord(formData.get("confirmation"), REOPEN_CONFIRM_WORD)) {
+    return { error: `Tapez ${REOPEN_CONFIRM_WORD} pour confirmer.`, at: Date.now() };
+  }
+  const rawDate = String(formData.get("closesAt") ?? "").trim();
+  let closesAt: Date | null = null;
+  if (rawDate) {
+    // Saisie en heure de Libreville (UTC+1, sans heure d'été).
+    closesAt = new Date(`${rawDate}:00+01:00`);
+    if (Number.isNaN(closesAt.getTime())) return { error: "Date de clôture invalide.", at: Date.now() };
+  }
+  try {
+    const r = await reopenVoting(db, user, { reason: String(formData.get("reason") ?? ""), closesAt }, await getRequestMeta());
+    schedulePushDispatch();
+    refresh();
+    return {
+      ok: `Notation rouverte.${r.notified > 0 ? ` ${r.notified} membre${r.notified > 1 ? "s" : ""} du jury prévenu${r.notified > 1 ? "s" : ""}.` : ""}`,
+      at: Date.now(),
+    };
   } catch (e) {
     if (e instanceof QuorumError) return { error: e.message, at: Date.now() };
     throw e;

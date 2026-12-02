@@ -87,3 +87,32 @@ describe("relance", () => {
     expect((await getQuorumOverview(db, sa))!.remindersOpen).toBe(false);
   });
 });
+
+describe("annuler le dépouillement", () => {
+  it("rouvre la notation avec motif, prévient les retardataires, et le retardataire peut voter", async () => {
+    await db.update(campaigns).set({ status: "counting_authorized", closesAt: new Date(Date.now() - 86_400_000) });
+    const { reopenVoting } = await import("@/lib/quorum-service");
+    await expect(reopenVoting(db, a, { reason: "Laisser finir les votes" }, meta)).rejects.toThrow(/Accès refusé/);
+    await expect(reopenVoting(db, sa, { reason: "court" }, meta)).rejects.toThrow(/motif/);
+    await expect(reopenVoting(db, sa, { reason: "Laisser finir les votes", closesAt: new Date(Date.now() - 1000) }, meta)).rejects.toThrow(/futur/);
+
+    const r = await reopenVoting(db, president, { reason: "Laisser finir les votes" }, meta);
+    expect(r).toMatchObject({ notified: 1, closesAt: null });
+    const [c] = await db.select().from(campaigns).where(eq(campaigns.id, campaignId));
+    expect(c).toMatchObject({ status: "open", closesAt: null });
+    const [n] = await db.select().from(notifications).where(eq(notifications.type, "voting.reopened"));
+    expect(n).toMatchObject({ userId: b.id, title: "La notation est rouverte" });
+
+    // Le retardataire peut maintenant soumettre.
+    const res = await saveEvaluation(db, b, { nominationId: noms[1], scores: FULL, comment: null, mode: "submit" }, meta);
+    expect(res).toMatchObject({ status: "submitted" });
+  });
+
+  it("refuse après validation des résultats, et hors dépouillement", async () => {
+    const { reopenVoting } = await import("@/lib/quorum-service");
+    await expect(reopenVoting(db, sa, { reason: "Laisser finir les votes" }, meta)).rejects.toThrow(/pas en cours/);
+    await db.update(campaigns).set({ status: "results_validated" });
+    await expect(reopenVoting(db, sa, { reason: "Laisser finir les votes" }, meta)).rejects.toThrow(/annulez d'abord la validation/);
+    await db.update(campaigns).set({ status: "open" });
+  });
+});
