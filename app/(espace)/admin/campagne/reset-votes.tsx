@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useRef } from "react";
+import { useActionState, useRef, useState } from "react";
+import { ConfirmWordField, matchesConfirmWord } from "@/components/confirm-word-field";
 import { resetVotesAction } from "./actions";
 
 /** Zone sensible : effacement de tous les votes (phase de test), avec motif et mot de confirmation. */
@@ -17,6 +18,7 @@ export function ResetVotes({
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [state, action, pending] = useActionState(resetVotesAction, undefined);
+  const [typed, setTyped] = useState("");
   const total = submitted + drafts;
   const restart = !["preparation", "open"].includes(campaignStatus);
 
@@ -84,23 +86,13 @@ export function ResetVotes({
               placeholder="Ex. : fin de la phase de test du 30/11"
               className="field mt-1.5"
             />
-            <label htmlFor="reset-confirm" className="mt-4 block text-sm font-semibold">
-              Saisissez <span className="font-mono">{confirmWord}</span> pour confirmer
-            </label>
-            <input
-              id="reset-confirm"
-              name="confirmation"
-              required
-              autoComplete="off"
-              pattern={confirmWord}
-              className="field mt-1.5 font-mono uppercase"
-            />
+            <ConfirmWordField id="reset-confirm" word={confirmWord} value={typed} onChange={setTyped} />
             {state?.error && <p className="mt-3 text-sm font-medium text-danger">{state.error}</p>}
             <div className="mt-6 flex justify-end gap-2">
               <button type="button" onClick={() => dialogRef.current?.close()} className="btn btn-ghost">
                 Annuler
               </button>
-              <button type="submit" disabled={pending} className="btn bg-danger text-white hover:bg-danger/90">
+              <button type="submit" disabled={pending || !matchesConfirmWord(typed, confirmWord)} className="btn bg-danger text-white hover:bg-danger/90">
                 {pending ? "Réinitialisation…" : "Effacer tous les votes"}
               </button>
             </div>

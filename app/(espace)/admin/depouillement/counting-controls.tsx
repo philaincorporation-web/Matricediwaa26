@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useRef } from "react";
+import { useActionState, useRef, useState } from "react";
+import { ConfirmWordField, matchesConfirmWord } from "@/components/confirm-word-field";
 import { countingAction } from "./actions";
 
 type Intent = "authorize" | "validate" | "revoke" | "publish";
@@ -28,6 +29,8 @@ export function CountingButton({
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [state, action, pending] = useActionState(countingAction, undefined);
+  const [typed, setTyped] = useState("");
+  const confirmed = !confirmWord || matchesConfirmWord(typed, confirmWord);
 
   return (
     <>
@@ -65,19 +68,7 @@ export function CountingButton({
               ))}
             </ul>
             {confirmWord ? (
-              <>
-                <label htmlFor={`confirm-${intent}`} className="mt-5 block text-sm font-semibold">
-                  Saisissez <span className="font-mono">{confirmWord}</span> pour confirmer
-                </label>
-                <input
-                  id={`confirm-${intent}`}
-                  name="confirmation"
-                  required
-                  autoComplete="off"
-                  pattern={confirmWord}
-                  className="field mt-1.5 font-mono uppercase"
-                />
-              </>
+              <ConfirmWordField id={`confirm-${intent}`} word={confirmWord} value={typed} onChange={setTyped} />
             ) : (
               <>
                 <label htmlFor={`reason-${intent}`} className="mt-5 block text-sm font-semibold">
@@ -91,7 +82,7 @@ export function CountingButton({
               <button type="button" onClick={() => dialogRef.current?.close()} className="btn btn-ghost">
                 Annuler
               </button>
-              <button type="submit" disabled={pending} className="btn btn-primary">
+              <button type="submit" disabled={pending || !confirmed} className="btn btn-primary">
                 {pending ? "Enregistrement…" : label}
               </button>
             </div>

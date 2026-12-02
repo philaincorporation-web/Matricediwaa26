@@ -7,12 +7,13 @@ import { db } from "@/lib/db";
 import { EvaluationError, setCampaignStatus } from "@/lib/evaluation-service";
 import { getRequestMeta } from "@/lib/request-meta";
 import { publishResults, ResultsError, revokeValidation, setQuorum, validateResults } from "@/lib/results-service";
+import { matchesConfirmWord } from "@/lib/confirm-word";
 import { CONFIRM_WORDS } from "./confirm-words";
 
 export type CountingState = { error?: string; ok?: string; at?: number } | undefined;
 
 function typed(formData: FormData, word: string) {
-  return String(formData.get("confirmation") ?? "").trim().toUpperCase() === word;
+  return matchesConfirmWord(formData.get("confirmation"), word);
 }
 
 async function run(fn: () => Promise<unknown>, ok: string): Promise<CountingState> {

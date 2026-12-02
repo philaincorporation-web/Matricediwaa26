@@ -5,6 +5,7 @@
  * Conserve : comptes, affectations, récusations, dossiers, consultations, critères, et le journal d'activité
  * (en ajout seul : la réinitialisation y est elle-même tracée avec son motif et les volumes effacés).
  */
+import { matchesConfirmWord } from "./confirm-word";
 import { and, count, desc, eq, inArray } from "drizzle-orm";
 import { can } from "./auth/permissions";
 import { auditLogs, campaignResults, campaigns, evaluations, notifications, users } from "./db/schema";
@@ -51,7 +52,7 @@ export async function resetAllVotes(
   if (!can(actor.role, "votes.reset")) throw new ResetError("Seul un Super Admin peut réinitialiser les votes.");
   const reason = input.reason.trim();
   if (reason.length < 10) throw new ResetError("Le motif doit être explicite (10 caractères minimum).");
-  if (input.confirmation.trim().toUpperCase() !== RESET_CONFIRM_WORD) {
+  if (!matchesConfirmWord(input.confirmation, RESET_CONFIRM_WORD)) {
     throw new ResetError(`Saisissez ${RESET_CONFIRM_WORD} pour confirmer.`);
   }
 
