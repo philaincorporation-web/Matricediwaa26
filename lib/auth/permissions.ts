@@ -37,6 +37,8 @@ export const PERMISSIONS = {
   "trends.viewAll": DIRECTION,
   /** Ouvrir ou fermer, membre par membre, les tendances et leur export Excel. */
   "trends.manageAccess": ["super_admin"],
+  /** Voir les évaluations manquantes de chaque juré et les relancer : Super Admin uniquement. */
+  "jury.remind": ["super_admin"],
   /** Effacer toutes les évaluations (phase de test) : Super Admin uniquement. */
   "votes.reset": ["super_admin"],
 } as const satisfies Record<string, readonly UserRole[]>;

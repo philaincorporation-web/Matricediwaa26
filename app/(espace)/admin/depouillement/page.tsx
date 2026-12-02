@@ -10,6 +10,8 @@ import { getCounting } from "@/lib/results-service";
 import { formatPoints } from "@/lib/scoring/compute";
 import { CONFIRM_WORDS } from "./confirm-words";
 import { CountingButton, QuorumForm } from "./counting-controls";
+import { QuorumPanel } from "./quorum-panel";
+import { getQuorumOverview } from "@/lib/quorum-service";
 
 export const metadata: Metadata = { title: "Dépouillement" };
 
@@ -33,8 +35,17 @@ export default function CountingPage() {
 async function Counting() {
   const user = await requireUser();
   if (!can(user.role, "results.view")) return <AccessDenied />;
-  const data = await getCounting(db, user);
+  const [data, overview] = await Promise.all([getCounting(db, user), getQuorumOverview(db, user)]);
   if (!data) return <EmptyState title="Aucune campagne configurée." />;
+  const quorumPanel = overview && (
+    <QuorumPanel
+      rows={overview.rows}
+      currentQuorum={overview.quorum}
+      jurors={overview.jurors?.map((j) => ({ ...j, lastReminderAt: j.lastReminderAt?.toISOString() ?? null })) ?? null}
+      remindersOpen={overview.remindersOpen}
+      status={overview.status}
+    />
+  );
   const { campaign } = data;
   const stepIndex = STEPS.findIndex((s) => s.status === campaign.status);
 
@@ -110,6 +121,7 @@ async function Counting() {
             </>
           )}
         </section>
+        <div className="mt-6">{quorumPanel}</div>
       </>
     );
   }
@@ -222,6 +234,9 @@ async function Counting() {
         <StatCard label="Quorum non atteint" value={totalNominations - ranked} hint="non classées" />
         <StatCard label="Catégories avec égalité" value={tiedCategories.length} hint={tiedCategories.length > 0 ? "à départager par le jury" : undefined} />
       </section>
+
+      {/* Avant validation : effet du quorum et jurés concernés. */}
+      {!validated && quorumPanel}
 
       <div className="space-y-4">
         {results.map((cat) => (

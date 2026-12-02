@@ -41,6 +41,7 @@ export const AUDIT_ACTIONS: Record<string, { label: string; group: AuditGroup; s
   "campaign.status_changed": { label: "Statut de campagne modifié", group: "campagne", sensitive: true },
   "matrix.updated": { label: "Grille de notation mise à jour", group: "campagne", sensitive: true },
   "jury.notified": { label: "Message envoyé au jury", group: "campagne", sensitive: false },
+  "jury.reminded": { label: "Relance du jury", group: "campagne", sensitive: false },
   "category.specific_criterion_set": { label: "Critère spécifique défini", group: "campagne" },
   "referential.imported": { label: "Référentiel importé", group: "campagne" },
   "dossiers.imported": { label: "Dossiers de candidature importés", group: "campagne" },
@@ -116,6 +117,8 @@ export function describeDetails(action: string, metadata: unknown): string | nul
     case "account.suspended":
     case "account.revoked":
       return str(m.from) ? `Statut précédent : ${ACCOUNT[m.from as string] ?? m.from}` : null;
+    case "jury.reminded":
+      return `${num(m.recipients) ?? 0} membre(s) du jury relancé(s)`;
     case "jury.notified":
       return `« ${str(m.subject) ?? ""} » · ${num(m.recipients) ?? 0} destinataire(s)`;
     case "matrix.updated":

@@ -1,6 +1,6 @@
 import "server-only";
 import { and, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
-import { headers } from "next/headers";
+import { appOrigin as siteOrigin } from "@/lib/app-origin";
 import { z } from "zod";
 import { audit } from "@/lib/audit";
 import { ACTIVATION_TTL_MS } from "@/lib/auth/constants";
@@ -40,17 +40,11 @@ export const passwordSchema = z
   .max(200);
 
 async function appOrigin() {
-  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, "");
-  // En ligne, jamais d'adresse tirée des en-têtes de la requête : adresse fixée par Vercel, sinon refus.
-  if (process.env.NODE_ENV === "production") {
-    const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
-    if (vercel) return `https://${vercel}`;
+  try {
+    return await siteOrigin();
+  } catch {
     throw new AccountError("Adresse du site non configurée (APP_URL) : impossible de créer un lien.");
   }
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host");
-  const proto = h.get("x-forwarded-proto") ?? "http";
-  return `${proto}://${host}`;
 }
 
 /** Lien de réinitialisation du mot de passe : valable 24 h, à usage unique. */

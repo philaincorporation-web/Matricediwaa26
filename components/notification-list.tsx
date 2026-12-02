@@ -21,6 +21,7 @@ const TONE: Record<string, string> = {
   "votes.reset": "bg-danger",
   "comment.posted": "bg-petrol",
   "comment.reply": "bg-petrol",
+  "evaluation.reminder": "bg-gold",
 };
 
 export function NotificationList({ items, compact }: { items: NotificationItem[]; compact?: boolean }) {

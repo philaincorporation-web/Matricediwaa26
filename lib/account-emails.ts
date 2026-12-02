@@ -43,3 +43,18 @@ export function activationMail(to: string, name: string, link: string): Mail {
     html: layout("Votre accès au jury", [intro, body], link, "Activer mon compte", footer),
   };
 }
+
+export function reminderMail(to: string, name: string, missing: number, link: string, closesAt: Date | null): Mail {
+  const intro = `Bonjour ${name},`;
+  const until = closesAt
+    ? ` avant le ${new Intl.DateTimeFormat("fr-FR", { dateStyle: "long", timeStyle: "short", timeZone: "Africa/Libreville" }).format(closesAt)}`
+    : " avant la clôture du vote";
+  const body = `Il vous reste ${missing} évaluation${missing > 1 ? "s" : ""} à soumettre sur l'espace du jury DIWAA 2026. Merci de les compléter${until} : chaque vote compte pour que les nominées soient classées.`;
+  const footer = "Ce rappel vous est envoyé par l'organisation des DIWAA.";
+  return {
+    to,
+    subject: `Rappel : ${missing} évaluation${missing > 1 ? "s" : ""} à soumettre · Jury DIWAA 2026`,
+    text: `${intro}\n\n${body}\n\n${link}\n\n${footer}`,
+    html: layout("Vos évaluations en attente", [intro, body], link, "Reprendre la notation", footer),
+  };
+}
