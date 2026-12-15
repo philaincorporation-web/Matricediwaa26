@@ -1,6 +1,6 @@
 /**
  * Consultation des dossiers de candidature — sans dépendance à Next.js (testé sur PGlite).
- * Toute la fiche et chaque pièce doivent avoir été ouvertes avant de soumettre un vote (voir voting-rules).
+ * La consultation est recommandée, jamais imposée : elle est tracée pour le suivi et rappelée au juré.
  */
 import { and, asc, eq, sql } from "drizzle-orm";
 import { can } from "./auth/permissions";

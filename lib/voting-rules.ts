@@ -1,7 +1,7 @@
 /**
  * Règles de sérieux du vote — sans dépendance à Next.js (testées sur PGlite).
  *
- * 1. Pas de soumission sans avoir ouvert, dans l'application, la fiche technique et chaque pièce justificative.
+ * 1. Rappel des éléments du dossier pas encore ouverts (fiche technique, pièces) : recommandé, non bloquant.
  * 2. Une catégorie commencée doit être terminée avant d'en commencer une autre.
  * 3. Les mêmes notes données à toutes les nominées d'une catégorie demandent une justification,
  *    validée par une présidente ou un Super Admin ; en attendant, ces votes ne comptent pas.
@@ -26,7 +26,7 @@ import { CRITERION_CODES, type CriterionCode } from "./scoring/matrix";
 const FICHE = "fiche";
 const DRIVE_ID = /^[\w-]{10,}$/;
 
-/* ───────────── 1. Dossier ouvert avant de soumettre ───────────── */
+/* ───────────── 1. Dossier à ouvrir (rappel, non bloquant) ───────────── */
 
 export type MissingItem = { target: string; label: string };
 
@@ -51,13 +51,6 @@ export async function missingDossierItems(db: AnyDb | AnyTx, userId: string, nom
   }
   for (const d of documents) if (!opened.has(d.id)) missing.push({ target: d.id, label: d.name });
   return missing;
-}
-
-export function missingDossierMessage(missing: MissingItem[]) {
-  const list = missing.map((m) => `« ${m.label} »`).join(", ");
-  return missing.length > 1
-    ? `Ouvrez d'abord tout le dossier : ${missing.length} éléments n'ont pas encore été consultés (${list}).`
-    : `Ouvrez d'abord tout le dossier : ${list} n'a pas encore été consulté.`;
 }
 
 /* ───────────── 2. Une catégorie à la fois ───────────── */

@@ -11,7 +11,7 @@ export function CategoryLockBanner({ open }: { open: OpenCategory[] }) {
         {open.length > 1 ? "Terminez les catégories commencées avant d'en ouvrir une autre." : "Terminez votre catégorie en cours avant d'en ouvrir une autre."}
       </p>
       <p className="mt-1 text-muted">
-        Une catégorie est terminée quand toutes ses nominées sont notées et soumises, après ouverture de leur dossier complet.
+        Une catégorie est terminée quand toutes ses nominées sont notées et soumises.
       </p>
       <ul className="mt-3 flex flex-wrap gap-2">
         {open.map((c) => (

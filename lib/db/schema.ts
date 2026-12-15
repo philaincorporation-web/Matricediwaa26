@@ -400,7 +400,7 @@ export const nominationDocumentFiles = pgTable(
   ],
 );
 
-/** Consultation du dossier par un membre : fiche vue, pièces ouvertes (obligatoire avant de soumettre). */
+/** Consultation du dossier par un membre : fiche vue, pièces ouvertes (pour le suivi, jamais bloquant). */
 export const dossierViews = pgTable(
   "dossier_views",
   {

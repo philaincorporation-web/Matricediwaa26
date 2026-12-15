@@ -85,7 +85,7 @@ async function CategoryTracking({ params }: { params: Params }) {
             <div className="space-y-1">
               <CellLegend />
               <p className="text-xs text-muted">
-                <span className="font-bold text-danger">!</span> soumise sans avoir ouvert le dossier (vote antérieur à l&apos;obligation d&apos;ouvrir le dossier)
+                <span className="font-bold text-danger">!</span> soumise sans avoir ouvert le dossier (consultation recommandée, non obligatoire)
               </p>
             </div>
             {(t.canReopen || t.canManageRecusals) && (

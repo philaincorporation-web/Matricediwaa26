@@ -25,7 +25,7 @@ import {
   type UserRole,
 } from "./db/schema";
 import { activeNomination, inCurrentCampaign } from "./nomination-filters";
-import { categoryLock, identicalScoresInCategory, lockMessage, missingDossierItems, missingDossierMessage } from "./voting-rules";
+import { categoryLock, identicalScoresInCategory, lockMessage } from "./voting-rules";
 import type { AnyDb, AnyTx } from "./db/types";
 import { computeEvaluation, isValidScore, type Scores } from "./scoring/compute";
 import {
@@ -323,10 +323,6 @@ export async function saveEvaluation(db: AnyDb, actor: Actor, input: SaveInput, 
     const result = computeEvaluation(scores, criteria);
     if (input.mode === "submit" && !result.complete) {
       throw new EvaluationError("Les cinq critères doivent être notés avant la soumission.");
-    }
-    if (input.mode === "submit") {
-      const missing = await missingDossierItems(tx, actor.id, input.nominationId);
-      if (missing.length > 0) throw new EvaluationError(missingDossierMessage(missing));
     }
 
     // Une seule évaluation par juré et par nomination : création au besoin, puis verrou de ligne.

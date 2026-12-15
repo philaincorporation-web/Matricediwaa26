@@ -93,7 +93,7 @@ export function EvaluationForm({
   journey: Journey;
   commentMax: number;
   consultation: { available: boolean; total: number; opened: number; ficheOpened: boolean; consulted: boolean };
-  /** Éléments du dossier pas encore ouverts : la soumission est bloquée tant qu'il en reste. */
+  /** Éléments du dossier pas encore ouverts : rappelés au juré, sans bloquer la soumission. */
   missingItems: { target: string; label: string }[];
   /** Mêmes notes partout dans la catégorie : justification en attente de validation. */
   pendingJustification: boolean;
@@ -187,7 +187,7 @@ export function EvaluationForm({
       {waitingForDossier && (
         <div role="status" className="rounded-2xl bg-champagne px-5 py-3 text-sm">
           <p className="font-semibold">
-            Avant de soumettre, ouvrez tout le dossier : {missingItems.length === 1 ? "il reste 1 élément" : `il reste ${missingItems.length} éléments`}.
+            Pensez à ouvrir tout le dossier avant de noter : {missingItems.length === 1 ? "1 élément n'a pas encore été ouvert" : `${missingItems.length} éléments n'ont pas encore été ouverts`}.
           </p>
           <ul className="mt-2 flex flex-wrap gap-2">
             {missingItems.map((m) => (
@@ -198,7 +198,7 @@ export function EvaluationForm({
               </li>
             ))}
           </ul>
-          <p className="mt-2 text-xs text-muted">Vous pouvez noter et enregistrer un brouillon en attendant. La liste se met à jour quand vous revenez sur cette page.</p>
+          <p className="mt-2 text-xs text-muted">La liste se met à jour quand vous revenez sur cette page.</p>
         </div>
       )}
       {locked && pendingJustification && (
@@ -354,8 +354,7 @@ export function EvaluationForm({
               </button>
               <button
                 type="button"
-                disabled={pending || !preview.complete || waitingForDossier}
-                title={waitingForDossier ? "Ouvrez d'abord tout le dossier." : undefined}
+                disabled={pending || !preview.complete}
                 onClick={() => dialogRef.current?.showModal()}
                 className="btn btn-gold"
               >
@@ -431,8 +430,12 @@ export function EvaluationForm({
             <span className="text-2xl font-extrabold tabular-nums">{formatPoints(preview.total)} / 100</span>
           </p>
           {consultation.available && (
-            <p className="mt-3 rounded-xl bg-success/10 px-4 py-2 text-xs font-medium text-success">
-              Dossier entièrement consulté.
+            <p
+              className={`mt-3 rounded-xl px-4 py-2 text-xs font-medium ${missingItems.length === 0 ? "bg-success/10 text-success" : "bg-champagne text-ink"}`}
+            >
+              {missingItems.length === 0
+                ? "Dossier entièrement consulté."
+                : `${missingItems.length} élément${missingItems.length > 1 ? "s" : ""} du dossier non ouvert${missingItems.length > 1 ? "s" : ""} : ${missingItems.map((m) => m.label).join(", ")}. Vous pouvez soumettre quand même.`}
             </p>
           )}
           <p className="mt-3 text-xs text-muted">

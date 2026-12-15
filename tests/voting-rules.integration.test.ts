@@ -20,7 +20,7 @@ import {
 import { JustificationError, listJustifications, reviewJustification } from "@/lib/justification-service";
 import { importReferential } from "@/lib/referential";
 import { computeResults } from "@/lib/results-service";
-import { unfinishedCategories } from "@/lib/voting-rules";
+import { missingDossierItems, unfinishedCategories } from "@/lib/voting-rules";
 
 const db = drizzle(new PGlite(), { schema });
 const { campaigns, categories, evaluations, juryAssignments, nominationDocuments, nominationDossiers, nominations, notifications, users } = schema;
@@ -38,7 +38,6 @@ let campaignId: string;
 let cat6: { id: string; ids: string[] }; // 2 nominations
 let cat2: { id: string; ids: string[] }; // 3 nominations
 let cat3: { id: string; ids: string[] };
-let docId: string;
 
 async function makeUser(role: schema.UserRole, email: string): Promise<Actor> {
   const [u] = await db.insert(users).values({ email, name: email, role, status: "active" }).returning();
@@ -83,26 +82,20 @@ beforeAll(async () => {
 
   // Première nominée de la catégorie 6 : une fiche technique et une pièce à ouvrir.
   await db.insert(nominationDossiers).values({ nominationId: cat6.ids[0], ficheDocId: "fiche-doc-0123456789" });
-  const [doc] = await db
+  await db
     .insert(nominationDocuments)
-    .values({ nominationId: cat6.ids[0], kind: "cv", name: "CV", source: "drive", driveFileId: "cv-file-0123456789", position: 1 })
-    .returning();
-  docId = doc.id;
+    .values({ nominationId: cat6.ids[0], kind: "cv", name: "CV", source: "drive", driveFileId: "cv-file-0123456789", position: 1 });
 }, 60_000);
 
-describe("dossier ouvert avant de soumettre", () => {
-  it("refuse la soumission tant que la fiche et chaque pièce ne sont pas ouvertes", async () => {
-    await expect(submit(juror, cat6.ids[0], OTHER)).rejects.toThrow(/Fiche technique complète.*CV|2 éléments/);
+describe("dossier à ouvrir : rappel, non bloquant", () => {
+  it("liste les éléments pas encore ouverts", async () => {
+    expect((await missingDossierItems(db, juror.id, cat6.ids[0])).map((m) => m.label)).toEqual(["Fiche technique complète", "CV"]);
     await openDossierTarget(db, juror, cat6.ids[0], FICHE_TARGET);
-    await expect(submit(juror, cat6.ids[0], OTHER)).rejects.toThrow(/« CV »/);
+    expect((await missingDossierItems(db, juror.id, cat6.ids[0])).map((m) => m.label)).toEqual(["CV"]);
   });
 
-  it("autorise le brouillon en attendant", async () => {
+  it("accepte la soumission même si une pièce n'a pas été ouverte", async () => {
     await expect(draft(juror, cat6.ids[0])).resolves.toMatchObject({ status: "draft" });
-  });
-
-  it("accepte la soumission une fois tout le dossier ouvert", async () => {
-    await openDossierTarget(db, juror, cat6.ids[0], docId);
     await expect(submit(juror, cat6.ids[0], OTHER)).resolves.toMatchObject({ status: "submitted" });
   });
 });
@@ -138,9 +131,6 @@ describe("mêmes notes à toutes les nominées", () => {
   });
 
   it("ne demande rien si une note diffère", async () => {
-    await submit(juror2, cat6.ids[0], SAME).catch(() => null); // dossier non ouvert : refusé
-    await openDossierTarget(db, juror2, cat6.ids[0], FICHE_TARGET);
-    await openDossierTarget(db, juror2, cat6.ids[0], docId);
     await submit(juror2, cat6.ids[0], SAME);
     await expect(submit(juror2, cat6.ids[1], OTHER)).resolves.toMatchObject({ justificationPending: false });
   });
@@ -177,8 +167,6 @@ describe("mêmes notes à toutes les nominées", () => {
 
   it("refusée, les notes de la catégorie sont rouvertes et le membre prévenu", async () => {
     // La présidente vote elle aussi : mêmes notes dans la catégorie 6.
-    await openDossierTarget(db, president, cat6.ids[0], FICHE_TARGET);
-    await openDossierTarget(db, president, cat6.ids[0], docId);
     await submit(president, cat6.ids[0], SAME);
     await submit(president, cat6.ids[1], SAME, JUSTIFICATION);
     const pending = (await listJustifications(db, president)).find((j) => j.status === "pending")!;
