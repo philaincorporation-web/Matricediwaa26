@@ -189,8 +189,9 @@ describe("confidentialité et périmètre", () => {
 describe("progression et notifications", () => {
   it("la catégorie n'est terminée qu'avec toutes les évaluations attendues", async () => {
     expect(await categoryProgress(db, category.id)).toEqual({ expected: 4, submitted: 2 });
-    await submit(juryA, nominationIds[1]);
-    const last = await submit(juryB, nominationIds[1]);
+    // Notes différentes de la première nominée : sinon une justification serait exigée.
+    await submit(juryA, nominationIds[1], { impact: 3, innovation: 3, professionalism: 4, leadership: 2, specific: 3 });
+    const last = await submit(juryB, nominationIds[1], { impact: 3, innovation: 3, professionalism: 4, leadership: 2, specific: 3 });
     expect(last.categoryCompleted).toBe(true);
     expect(await categoryProgress(db, category.id)).toEqual({ expected: 4, submitted: 4 });
   });

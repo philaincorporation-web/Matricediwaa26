@@ -21,6 +21,7 @@ const FULL = { impact: 4, innovation: 3, professionalism: 5, leadership: 2, spec
 
 let sa: Actor;
 let juror: Actor;
+let juror2: Actor;
 let campaignId: string;
 const cat: Record<number, { id: string; noms: string[] }> = {};
 
@@ -30,14 +31,17 @@ beforeAll(async () => {
   campaignId = campaign.id;
   const [u1] = await db.insert(users).values({ email: "sa@example.org", name: "sa", role: "super_admin", status: "active" }).returning();
   const [u2] = await db.insert(users).values({ email: "jure@example.org", name: "jure", role: "juror", status: "active" }).returning();
+  const [u3] = await db.insert(users).values({ email: "jure2@example.org", name: "jure2", role: "juror", status: "active" }).returning();
   sa = { id: u1.id, role: "super_admin" };
   juror = { id: u2.id, role: "juror" };
+  juror2 = { id: u3.id, role: "juror" };
   for (const n of [1, 6, 8, 22]) {
     const [c] = await db.select().from(categories).where(eq(categories.number, n));
     const noms = (await db.select({ id: nominations.id }).from(nominations).where(eq(nominations.categoryId, c.id)).orderBy(asc(nominations.position))).map((x) => x.id);
     cat[n] = { id: c.id, noms };
   }
   await db.insert(juryAssignments).values([1, 6, 8, 22].map((n) => ({ userId: juror.id, categoryId: cat[n].id })));
+  await db.insert(juryAssignments).values({ userId: juror2.id, categoryId: cat[6].id });
   await setCampaignStatus(db, sa, campaignId, "open", meta);
 }, 60_000);
 
@@ -66,7 +70,8 @@ describe("grille par famille", () => {
 
   it("recalcule les évaluations déjà soumises avec la grille de leur famille, sans toucher aux notes", async () => {
     // Simule une évaluation enregistrée avec l'ancienne grille unique (74 en Influence au lieu de 73).
-    const r = await saveEvaluation(db, juror, { nominationId: cat[6].noms[0], scores: FULL, comment: null, mode: "submit" }, meta);
+    // Un autre membre : le premier n'a pas terminé la catégorie 08 (une catégorie à la fois).
+    const r = await saveEvaluation(db, juror2, { nominationId: cat[6].noms[0], scores: FULL, comment: null, mode: "submit" }, meta);
     const [ev] = await db.select().from(evaluations).where(eq(evaluations.nominationId, cat[6].noms[0]));
     expect(r).toMatchObject({ total: 73 });
     await db.update(evaluations).set({ totalScore: 74 }).where(eq(evaluations.id, ev.id));

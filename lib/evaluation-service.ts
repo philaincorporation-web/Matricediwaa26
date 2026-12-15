@@ -20,10 +20,12 @@ import {
   nominees,
   nomineeLinks,
   notifications,
+  scoreJustifications,
   users,
   type UserRole,
 } from "./db/schema";
 import { activeNomination, inCurrentCampaign } from "./nomination-filters";
+import { categoryLock, identicalScoresInCategory, lockMessage, missingDossierItems, missingDossierMessage } from "./voting-rules";
 import type { AnyDb, AnyTx } from "./db/types";
 import { computeEvaluation, isValidScore, type Scores } from "./scoring/compute";
 import {
@@ -39,6 +41,21 @@ import {
 } from "./scoring/matrix";
 
 export class EvaluationError extends Error {}
+
+/** Mêmes notes à toutes les nominées de la catégorie : la soumission attend une justification écrite. */
+export class JustificationRequiredError extends EvaluationError {
+  constructor(
+    public readonly scores: Partial<Record<CriterionCode, number>>,
+    public readonly count: number,
+  ) {
+    super(
+      `Vous avez donné exactement les mêmes notes aux ${count} nominées de cette catégorie. Expliquez pourquoi : une présidente ou un Super Admin validera votre justification.`,
+    );
+  }
+}
+
+export const JUSTIFICATION_MIN = 20;
+export const JUSTIFICATION_MAX = 2000;
 
 export type Actor = { id: string; role: UserRole };
 export type RequestMeta = { ip: string | null };
@@ -247,6 +264,8 @@ export type SaveInput = {
   scores: Record<string, unknown>;
   comment: string | null;
   mode: "draft" | "submit";
+  /** Justification, si le membre a donné les mêmes notes à toutes les nominées de la catégorie. */
+  justification?: string | null;
 };
 
 export type SaveResult = {
@@ -256,6 +275,8 @@ export type SaveResult = {
   /** Vrai si la soumission avait déjà eu lieu (double clic, deux onglets) : rien n'a été modifié. */
   alreadySubmitted?: boolean;
   categoryCompleted?: boolean;
+  /** Mêmes notes partout : justification enregistrée, en attente de validation. */
+  justificationPending?: boolean;
 };
 
 /** Ne garde que les cinq critères connus ; toute valeur présente doit être un entier de 1 à 5. */
@@ -294,11 +315,18 @@ export async function saveEvaluation(db: AnyDb, actor: Actor, input: SaveInput, 
       .where(and(eq(juryRecusals.userId, actor.id), eq(juryRecusals.nominationId, input.nominationId)));
     const access = evaluationAccess(actor, ctx.campaign, Boolean(recusal), true);
     if (!access.canEvaluate) throw new EvaluationError(ACCESS_MESSAGES[access.reason]);
+    // Une catégorie à la fois : celle qui est commencée doit être terminée avant d'en commencer une autre.
+    const lock = await categoryLock(tx, actor.id, ctx.category.id);
+    if (lock) throw new EvaluationError(lockMessage(lock));
 
     const criteria = await loadCriteria(tx, ctx.campaign.id, ctx.category);
     const result = computeEvaluation(scores, criteria);
     if (input.mode === "submit" && !result.complete) {
       throw new EvaluationError("Les cinq critères doivent être notés avant la soumission.");
+    }
+    if (input.mode === "submit") {
+      const missing = await missingDossierItems(tx, actor.id, input.nominationId);
+      if (missing.length > 0) throw new EvaluationError(missingDossierMessage(missing));
     }
 
     // Une seule évaluation par juré et par nomination : création au besoin, puis verrou de ligne.
@@ -350,7 +378,9 @@ export async function saveEvaluation(db: AnyDb, actor: Actor, input: SaveInput, 
       .where(eq(evaluations.id, ev.id));
 
     let categoryCompleted = false;
+    let justificationPending = false;
     if (submitting) {
+      justificationPending = await checkIdenticalScores(tx, actor, ctx.category, ctx.campaign.id, input.justification ?? null, meta);
       // Le journal trace la soumission sans les notes, qui restent confidentielles jusqu'au dépouillement.
       await tx.insert(auditLogs).values({
         actorId: actor.id,
@@ -370,8 +400,78 @@ export async function saveEvaluation(db: AnyDb, actor: Actor, input: SaveInput, 
       categoryCompleted = await notifyIfCategoryCompleted(tx, ctx.category);
     }
 
-    return { status: newStatus, total: result.total, complete: result.complete, categoryCompleted };
+    return { status: newStatus, total: result.total, complete: result.complete, categoryCompleted, justificationPending };
   });
+}
+
+/**
+ * Après une soumission : si le membre a donné les mêmes notes à toutes les nominées de la catégorie,
+ * une justification est exigée (sinon la soumission est annulée) puis transmise à la direction du jury.
+ */
+async function checkIdenticalScores(
+  tx: AnyTx,
+  actor: Actor,
+  category: { id: string; number: number; name: string },
+  campaignId: string,
+  justification: string | null,
+  meta: RequestMeta,
+) {
+  const identical = await identicalScoresInCategory(tx, actor.id, category.id, campaignId);
+  if (!identical) {
+    // Notes corrigées : une ancienne demande en attente n'a plus d'objet.
+    await tx
+      .delete(scoreJustifications)
+      .where(and(eq(scoreJustifications.jurorId, actor.id), eq(scoreJustifications.categoryId, category.id), eq(scoreJustifications.status, "pending")));
+    return false;
+  }
+  const body = justification?.trim() ?? "";
+  if (body.length < JUSTIFICATION_MIN) throw new JustificationRequiredError(identical.scores, identical.count);
+  if (body.length > JUSTIFICATION_MAX) throw new EvaluationError(`La justification est limitée à ${JUSTIFICATION_MAX} caractères.`);
+
+  const [existing] = await tx
+    .select({ id: scoreJustifications.id })
+    .from(scoreJustifications)
+    .where(and(eq(scoreJustifications.jurorId, actor.id), eq(scoreJustifications.categoryId, category.id), eq(scoreJustifications.status, "pending")));
+  let id: string;
+  if (existing) {
+    await tx
+      .update(scoreJustifications)
+      .set({ body, scores: identical.scores, nominationCount: identical.count, createdAt: new Date() })
+      .where(eq(scoreJustifications.id, existing.id));
+    id = existing.id;
+  } else {
+    const [row] = await tx
+      .insert(scoreJustifications)
+      .values({ campaignId, jurorId: actor.id, categoryId: category.id, body, scores: identical.scores, nominationCount: identical.count })
+      .returning({ id: scoreJustifications.id });
+    id = row.id;
+  }
+  await tx.insert(auditLogs).values({
+    actorId: actor.id,
+    action: "justification.submitted",
+    entityType: "score_justification",
+    entityId: id,
+    metadata: { categoryId: category.id, nominations: identical.count },
+    ip: meta.ip,
+  });
+
+  const [voter] = await tx.select({ name: users.name }).from(users).where(eq(users.id, actor.id));
+  const reviewers = await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.status, "active"), inArray(users.role, ["super_admin", "jury_president", "jury_honorary_president"]), sql`${users.id} <> ${actor.id}`));
+  if (reviewers.length > 0) {
+    await tx.insert(notifications).values(
+      reviewers.map((r) => ({
+        userId: r.id,
+        type: "justification.submitted",
+        title: `${voter?.name ?? "Un membre du jury"} a donné les mêmes notes à toute une catégorie.`,
+        body: `Catégorie ${String(category.number).padStart(2, "0")} · justification à valider`,
+        href: "/admin/justifications",
+      })),
+    );
+  }
+  return true;
 }
 
 /**

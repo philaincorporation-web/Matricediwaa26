@@ -9,7 +9,7 @@
  * (table campaign_results) avec une empreinte SHA-256 recalculable à tout moment.
  */
 import { createHash } from "node:crypto";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { csvCell } from "./audit-labels";
 import { activeNomination } from "./nomination-filters";
 import { can, VOTING_ROLES } from "./auth/permissions";
@@ -26,11 +26,13 @@ import {
   nominations,
   nominees,
   notifications,
+  scoreJustifications,
   users,
 } from "./db/schema";
 import type { AnyDb, AnyTx } from "./db/types";
 import type { Actor, RequestMeta } from "./evaluation-service";
 import { CRITERION_CODES, type CriterionCode } from "./scoring/matrix";
+import { notAwaitingJustification } from "./voting-rules";
 
 export class ResultsError extends Error {}
 
@@ -120,7 +122,7 @@ export async function computeResults(db: AnyDb | AnyTx, campaign: CampaignRow): 
       })
       .from(evaluations)
       .innerJoin(evaluationScores, eq(evaluationScores.evaluationId, evaluations.id))
-      .where(and(eq(evaluations.campaignId, campaign.id), inArray(evaluations.status, [...SUBMITTED]))),
+      .where(and(eq(evaluations.campaignId, campaign.id), inArray(evaluations.status, [...SUBMITTED]), notAwaitingJustification())),
   ]);
 
   const assignedByCategory = new Map<string, Set<string>>();
@@ -274,7 +276,9 @@ export async function getNominationCounting(db: AnyDb, actor: Actor, nominationI
     })
     .from(evaluations)
     .innerJoin(users, eq(users.id, evaluations.jurorId))
-    .where(and(eq(evaluations.nominationId, nominationId), eq(evaluations.campaignId, campaign.id), inArray(evaluations.status, [...SUBMITTED])))
+    .where(
+      and(eq(evaluations.nominationId, nominationId), eq(evaluations.campaignId, campaign.id), inArray(evaluations.status, [...SUBMITTED]), notAwaitingJustification()),
+    )
     .orderBy(asc(users.name));
   const ids = evs.map((e) => e.id);
   const [scores, revisions] = await Promise.all([
@@ -335,6 +339,15 @@ export async function validateResults(db: AnyDb, actor: Actor, meta: RequestMeta
     const campaign = await latestCampaign(tx, true);
     if (!campaign) throw new ResultsError("Campagne introuvable.");
     if (campaign.status !== "counting_authorized") throw new ResultsError("Les résultats ne peuvent être validés qu'après autorisation du dépouillement.");
+    const [pending] = await tx
+      .select({ n: sql<number>`count(*)`.mapWith(Number) })
+      .from(scoreJustifications)
+      .where(and(eq(scoreJustifications.campaignId, campaign.id), eq(scoreJustifications.status, "pending")));
+    if (pending.n > 0) {
+      throw new ResultsError(
+        `${pending.n} justification${pending.n > 1 ? "s" : ""} « mêmes notes partout » attend${pending.n > 1 ? "ent" : ""} encore une décision : les votes concernés ne sont pas comptés. Traitez-les avant de valider.`,
+      );
+    }
 
     const results = await computeResults(tx, campaign);
     const fingerprint = fingerprintOf(campaign, results);

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useRef, useState } from "react";
 import { DotScale } from "@/components/dot-scale";
 import { computeEvaluation, formatPoints, type Scores } from "@/lib/scoring/compute";
@@ -71,6 +72,10 @@ export function EvaluationForm({
   journey,
   commentMax,
   consultation,
+  missingItems,
+  pendingJustification,
+  justificationMin,
+  justificationMax,
 }: {
   nominationId: string;
   nomineeName: string;
@@ -87,14 +92,21 @@ export function EvaluationForm({
   nextCategoryHref: string | null;
   journey: Journey;
   commentMax: number;
-  /** Consultation du dossier : recommandée, jamais bloquante. */
   consultation: { available: boolean; total: number; opened: number; ficheOpened: boolean; consulted: boolean };
+  /** Éléments du dossier pas encore ouverts : la soumission est bloquée tant qu'il en reste. */
+  missingItems: { target: string; label: string }[];
+  /** Mêmes notes partout dans la catégorie : justification en attente de validation. */
+  pendingJustification: boolean;
+  justificationMin: number;
+  justificationMax: number;
 }) {
   const [scores, setScores] = useState<Scores>(initialScores);
   const [comment, setComment] = useState(initialComment);
   const [dirty, setDirty] = useState(false);
   const [state, action, pending] = useActionState(saveEvaluationAction, undefined);
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const router = useRouter();
+  const [justification, setJustification] = useState("");
 
   const locked = status === "submitted" || status === "resubmitted";
   const editable = !locked && !blockedReason && !readOnlyForStaff;
@@ -113,6 +125,24 @@ export function EvaluationForm({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
+
+  // Une pièce s'ouvre dans un autre onglet : au retour sur la page, la liste des éléments à ouvrir est relue.
+  const waitingForDossier = editable && missingItems.length > 0;
+  useEffect(() => {
+    if (!waitingForDossier) return;
+    const reload = () => {
+      if (document.visibilityState === "visible") router.refresh();
+    };
+    window.addEventListener("focus", reload);
+    document.addEventListener("visibilitychange", reload);
+    return () => {
+      window.removeEventListener("focus", reload);
+      document.removeEventListener("visibilitychange", reload);
+    };
+  }, [waitingForDossier, router]);
+
+  const needsJustification = state?.needsJustification;
+  const openHref = (target: string) => `/api/dossiers/${nominationId}/ouvrir?cible=${encodeURIComponent(target)}`;
 
   const pill = STATUS_PILL[status];
   const categoryDone = journey.total > 0 && journey.done >= journey.total;
@@ -154,13 +184,73 @@ export function EvaluationForm({
           L&apos;organisation a rouvert cette évaluation. Corrigez vos notes, puis soumettez-la de nouveau.
         </Notice>
       )}
-      {editable && consultation.available && !consultation.consulted && (
+      {waitingForDossier && (
+        <div role="status" className="rounded-2xl bg-champagne px-5 py-3 text-sm">
+          <p className="font-semibold">
+            Avant de soumettre, ouvrez tout le dossier : {missingItems.length === 1 ? "il reste 1 élément" : `il reste ${missingItems.length} éléments`}.
+          </p>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {missingItems.map((m) => (
+              <li key={m.target}>
+                <a href={openHref(m.target)} target="_blank" rel="noopener noreferrer" className="pill bg-white font-semibold hover:bg-ground">
+                  {m.label} <span aria-hidden>↗</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-xs text-muted">Vous pouvez noter et enregistrer un brouillon en attendant. La liste se met à jour quand vous revenez sur cette page.</p>
+        </div>
+      )}
+      {locked && pendingJustification && (
         <Notice tone="info">
-          Pensez à lire le dossier ci-dessus (fiche technique
-          {consultation.total > 0 ? ` et ${consultation.total} pièce${consultation.total > 1 ? "s" : ""} justificative${consultation.total > 1 ? "s" : ""}` : ""}) avant de noter.
+          Vous avez donné les mêmes notes à toutes les nominées de cette catégorie. Votre justification attend la décision d&apos;une présidente
+          ou d&apos;un Super Admin : ces votes ne comptent pas encore.
         </Notice>
       )}
-      {state?.error && <Notice tone="danger">{state.error}</Notice>}
+      {state?.error && !needsJustification && <Notice tone="danger">{state.error}</Notice>}
+      {needsJustification && editable && (
+        <div className="card space-y-3 p-5 ring-2 ring-gold">
+          <p className="font-semibold">Mêmes notes pour toutes les nominées</p>
+          <p className="text-sm text-muted">{state?.error}</p>
+          <p className="text-sm">
+            Notes données aux {needsJustification.count} nominées :{" "}
+            <strong className="tabular-nums">
+              {criteria.map((c) => `${needsJustification.scores[c.code] ?? "—"}`).join(" · ")}
+            </strong>{" "}
+            <span className="text-xs text-muted">({criteria.map((c) => c.label).join(", ")})</span>
+          </p>
+          <label htmlFor="justification" className="block text-sm font-semibold">
+            Votre justification
+          </label>
+          <textarea
+            id="justification"
+            name="justification"
+            rows={4}
+            minLength={justificationMin}
+            maxLength={justificationMax}
+            value={justification}
+            onChange={(e) => setJustification(e.target.value)}
+            className="field resize-y"
+            placeholder="Pourquoi ces nominées méritent-elles exactement les mêmes notes ?"
+          />
+          <p className="text-xs text-muted">
+            {justificationMin} caractères minimum. Si elle est refusée, vos notes de la catégorie seront rouvertes pour correction. Vous pouvez aussi
+            changer une note ci-dessous au lieu de justifier.
+          </p>
+          <button
+            type="submit"
+            name="intent"
+            value="submit"
+            disabled={pending || justification.trim().length < justificationMin}
+            className="btn btn-primary"
+          >
+            {pending ? "Soumission…" : "Soumettre avec cette justification"}
+          </button>
+        </div>
+      )}
+      {state?.saved === "submitted" && state.justificationPending && (
+        <Notice tone="info">Justification transmise. Vos votes de cette catégorie compteront une fois la justification acceptée.</Notice>
+      )}
       {state?.saved === "draft" && !state.error && !dirty && <Notice tone="success">Brouillon enregistré.</Notice>}
       {state?.saved === "submitted" && state.alreadySubmitted && (
         <Notice tone="info">Cette évaluation avait déjà été soumise : rien n&apos;a été modifié.</Notice>
@@ -264,7 +354,8 @@ export function EvaluationForm({
               </button>
               <button
                 type="button"
-                disabled={pending || !preview.complete}
+                disabled={pending || !preview.complete || waitingForDossier}
+                title={waitingForDossier ? "Ouvrez d'abord tout le dossier." : undefined}
                 onClick={() => dialogRef.current?.showModal()}
                 className="btn btn-gold"
               >
@@ -340,10 +431,8 @@ export function EvaluationForm({
             <span className="text-2xl font-extrabold tabular-nums">{formatPoints(preview.total)} / 100</span>
           </p>
           {consultation.available && (
-            <p className={`mt-3 rounded-xl px-4 py-2 text-xs font-medium ${consultation.consulted ? "bg-success/10 text-success" : "bg-champagne text-ink"}`}>
-              {consultation.consulted
-                ? `Dossier consulté${consultation.total > 0 ? `, ${consultation.opened} pièce${consultation.opened > 1 ? "s" : ""} ouverte${consultation.opened > 1 ? "s" : ""} sur ${consultation.total}` : ""}.`
-                : "Vous n'avez pas encore ouvert le dossier. Vous pouvez soumettre quand même, mais mieux vaut le lire avant."}
+            <p className="mt-3 rounded-xl bg-success/10 px-4 py-2 text-xs font-medium text-success">
+              Dossier entièrement consulté.
             </p>
           )}
           <p className="mt-3 text-xs text-muted">

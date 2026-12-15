@@ -40,7 +40,10 @@ beforeAll(async () => {
   noms = (await db.select({ id: nominations.id }).from(nominations).where(eq(nominations.categoryId, c6.id)).orderBy(asc(nominations.position))).map((n) => n.id);
   await db.insert(juryAssignments).values([a, b].map((j) => ({ userId: j.id, categoryId: c6.id })));
   await setCampaignStatus(db, sa, campaignId, "open", meta);
-  for (const n of noms) await saveEvaluation(db, a, { nominationId: n, scores: FULL, comment: null, mode: "submit" }, meta);
+  // Notes différentes d'une nominée à l'autre : les mêmes notes partout demanderaient une justification.
+  for (const [i, n] of noms.entries()) {
+    await saveEvaluation(db, a, { nominationId: n, scores: i % 2 ? { impact: 3, innovation: 3, professionalism: 4, leadership: 2, specific: 3 } : FULL, comment: null, mode: "submit" }, meta);
+  }
   await saveEvaluation(db, b, { nominationId: noms[0], scores: FULL, comment: null, mode: "submit" }, meta);
 }, 60_000);
 
@@ -104,7 +107,7 @@ describe("annuler le dépouillement", () => {
     expect(n).toMatchObject({ userId: b.id, title: "La notation est rouverte" });
 
     // Le retardataire peut maintenant soumettre.
-    const res = await saveEvaluation(db, b, { nominationId: noms[1], scores: FULL, comment: null, mode: "submit" }, meta);
+    const res = await saveEvaluation(db, b, { nominationId: noms[1], scores: { impact: 3, innovation: 3, professionalism: 4, leadership: 2, specific: 3 }, comment: null, mode: "submit" }, meta);
     expect(res).toMatchObject({ status: "submitted" });
   });
 

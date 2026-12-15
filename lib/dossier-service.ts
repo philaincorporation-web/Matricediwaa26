@@ -1,6 +1,6 @@
 /**
  * Consultation des dossiers de candidature — sans dépendance à Next.js (testé sur PGlite).
- * La consultation est recommandée, jamais imposée : elle est seulement tracée pour le suivi.
+ * Toute la fiche et chaque pièce doivent avoir été ouvertes avant de soumettre un vote (voir voting-rules).
  */
 import { and, asc, eq, sql } from "drizzle-orm";
 import { can } from "./auth/permissions";
@@ -9,6 +9,7 @@ import type { AnyDb } from "./db/types";
 import type { Actor } from "./evaluation-service";
 import { cleanFicheStatus, cleanFicheText, juryVisibleSources } from "./fiche-cleanup";
 import { inCurrentCampaign } from "./nomination-filters";
+import { categoryLock, lockMessage } from "./voting-rules";
 
 export class DossierError extends Error {}
 
@@ -25,6 +26,20 @@ export async function assertCanSeeNomination(db: AnyDb, actor: Actor, nomination
     .innerJoin(categories, eq(categories.id, nominations.categoryId))
     .where(and(eq(nominations.id, nominationId), inCurrentCampaign()));
   if (!row || (row.withdrawnAt && !can(actor.role, "nominations.manage"))) throw new DossierError("Dossier introuvable.");
+  await assertJurorAssigned(db, actor, row);
+  return row;
+}
+
+/** Comme assertCanSeeNomination, et un juré ne consulte pas une autre catégorie tant que la sienne n'est pas terminée. */
+async function assertCanOpenDossier(db: AnyDb, actor: Actor, nominationId: string) {
+  const row = await assertCanSeeNomination(db, actor, nominationId);
+  if (actor.role === "juror") {
+    const lock = await categoryLock(db, actor.id, row.categoryId);
+    if (lock) throw new DossierError(lockMessage(lock));
+  }
+}
+
+async function assertJurorAssigned(db: AnyDb, actor: Actor, row: { categoryId: string }) {
   if (actor.role === "juror") {
     const [a] = await db
       .select({ u: juryAssignments.userId })
@@ -93,7 +108,7 @@ export async function openDossierTarget(
   /** false : l'ouverture vient d'un autre site, elle n'est pas comptée comme une consultation du juré. */
   record = true,
 ): Promise<string> {
-  await assertCanSeeNomination(db, actor, nominationId);
+  await assertCanOpenDossier(db, actor, nominationId);
   let url: string;
   if (target === FICHE_TARGET) {
     const [d] = await db

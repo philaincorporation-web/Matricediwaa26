@@ -8,6 +8,9 @@ import { posterUrls } from "@/lib/poster-service";
 import { getCategoryDetail, listNomineeNames, type NominationRow } from "@/lib/queries";
 import { can } from "@/lib/auth/permissions";
 import { requireUser } from "@/lib/auth/session";
+import { db } from "@/lib/db";
+import { categoryLock } from "@/lib/voting-rules";
+import { CategoryLockCard } from "../category-lock";
 import { NOMINEE_LIMITS } from "@/lib/nominee-admin-service";
 import { AddNomination } from "./add-nomination";
 import { specificCriterionFor } from "@/lib/scoring/matrix";
@@ -41,6 +44,9 @@ async function Category({ params }: { params: Params }) {
   if (!detail) notFound();
   const { category, nominations, withdrawn } = detail;
   const user = await requireUser();
+  // Un juré ne voit pas une autre catégorie tant que celle qu'il a commencée n'est pas terminée.
+  const lock = user.role === "juror" ? await categoryLock(db, user.id, category.id) : null;
+  if (lock) return <CategoryLockCard open={lock} />;
   const canManage = can(user.role, "nominations.manage");
   const knownNames = canManage ? await listNomineeNames() : [];
   const specific = specificCriterionFor(category);

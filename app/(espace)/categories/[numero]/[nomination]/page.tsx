@@ -10,7 +10,18 @@ import { FICHE_FIELDS } from "@/lib/fiche-fields";
 import { officialCode } from "@/lib/nomination-code";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { accessMessage, COMMENT_MAX, jurorCategoryProgress, loadEvaluationContext, nextCategoryHref } from "@/lib/evaluation-service";
+import {
+  accessMessage,
+  COMMENT_MAX,
+  JUSTIFICATION_MAX,
+  JUSTIFICATION_MIN,
+  jurorCategoryProgress,
+  loadEvaluationContext,
+  nextCategoryHref,
+} from "@/lib/evaluation-service";
+import { ownPendingJustification } from "@/lib/justification-service";
+import { categoryLock, lockMessage, missingDossierItems } from "@/lib/voting-rules";
+import { CategoryLockCard } from "../../category-lock";
 import { GROUP_LABELS, groupOf } from "@/lib/scoring/matrix";
 import { ownRecusal, RECUSAL_REASON_MAX, RECUSAL_REASON_MIN } from "@/lib/recusal-service";
 import { consultationSummary, getDossier } from "@/lib/dossier-service";
@@ -57,11 +68,16 @@ async function Evaluation({ params }: { params: Params }) {
   const categoryLabel = `Catégorie ${String(category.number).padStart(2, "0")}`;
   // Jurés et présidentes votent : grille de saisie et récusation.
   const isJuror = isVotingRole(user.role);
-  const [recusal, dossier, nextCategory, progress] = await Promise.all([
+  // Une catégorie à la fois : un juré ne peut pas ouvrir une autre catégorie tant que la sienne n'est pas terminée.
+  const lock = isJuror ? await categoryLock(db, user.id, category.id) : null;
+  if (lock && user.role === "juror") return <CategoryLockCard open={lock} />;
+  const [recusal, dossier, nextCategory, progress, missingItems, pendingJustification] = await Promise.all([
     isJuror ? ownRecusal(db, user, ctx.nominationId) : null,
     getDossier(db, user, ctx.nominationId),
     nextCategoryHref(db, user, category.number),
     isJuror ? jurorCategoryProgress(db, user, category.id) : null,
+    isJuror ? missingDossierItems(db, user.id, ctx.nominationId) : [],
+    isJuror ? ownPendingJustification(db, user.id, category.id) : null,
   ]);
   const discussion = await getDiscussion(db, user, ctx.nominationId);
   const group = groupOf(category);
@@ -243,12 +259,16 @@ async function Evaluation({ params }: { params: Params }) {
           status={(ctx.evaluation?.status as "draft" | "submitted" | "resubmitted" | "reopened" | undefined) ?? "todo"}
           submittedAt={ctx.evaluation?.submittedAt?.toISOString() ?? null}
           officialTotal={ctx.evaluation?.totalScore ?? null}
-          blockedReason={isJuror ? accessMessage(ctx.access) : null}
+          blockedReason={isJuror ? (accessMessage(ctx.access) ?? (lock ? lockMessage(lock) : null)) : null}
           readOnlyForStaff={!isJuror}
           nextHref={ctx.next ? `/categories/${category.number}/${ctx.next.id}` : `/categories/${category.number}`}
           nextCategoryHref={nextCategory?.href ?? null}
           journey={journey}
           commentMax={COMMENT_MAX}
+          missingItems={missingItems}
+          pendingJustification={Boolean(pendingJustification)}
+          justificationMin={JUSTIFICATION_MIN}
+          justificationMax={JUSTIFICATION_MAX}
         />
         {discussion && (
           <DiscussionPanel

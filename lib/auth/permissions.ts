@@ -43,6 +43,8 @@ export const PERMISSIONS = {
   "jury.viewCompleted": DIRECTION,
   /** Consulter les notes de chaque membre du jury, à tout moment, pour en vérifier la pertinence : Super Admin uniquement. */
   "votes.viewIndividual": ["super_admin"],
+  /** Valider ou refuser les justifications « mêmes notes à toutes les nominées » : Super Admins et présidentes. */
+  "justifications.review": DIRECTION,
   /** Effacer toutes les évaluations (phase de test) : Super Admin uniquement. */
   "votes.reset": ["super_admin"],
 } as const satisfies Record<string, readonly UserRole[]>;

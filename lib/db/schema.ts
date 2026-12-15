@@ -400,7 +400,7 @@ export const nominationDocumentFiles = pgTable(
   ],
 );
 
-/** Consultation du dossier par un membre : fiche vue, pièces ouvertes (pour le suivi, jamais bloquant). */
+/** Consultation du dossier par un membre : fiche vue, pièces ouvertes (obligatoire avant de soumettre). */
 export const dossierViews = pgTable(
   "dossier_views",
   {
@@ -632,6 +632,42 @@ export const nominationComments = pgTable(
   (t) => [
     index("nomination_comments_nomination_idx").on(t.nominationId, t.createdAt),
     check("nomination_comments_length", sql`char_length(${t.body}) between 1 and 2000`),
+  ],
+);
+
+/**
+ * Justification demandée quand un membre du jury donne exactement les mêmes notes à toutes les nominées
+ * d'une catégorie. Tant qu'elle est en attente, ses évaluations de la catégorie ne comptent pas dans les résultats ;
+ * refusée, elles sont rouvertes pour correction.
+ */
+export const scoreJustifications = pgTable(
+  "score_justifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    campaignId: uuid("campaign_id")
+      .notNull()
+      .references(() => campaigns.id, { onDelete: "restrict" }),
+    jurorId: uuid("juror_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    categoryId: uuid("category_id")
+      .notNull()
+      .references(() => categories.id, { onDelete: "restrict" }),
+    body: text("body").notNull(),
+    /** Notes identiques données (critère → note), conservées telles qu'au moment de la demande. */
+    scores: jsonb("scores").notNull(),
+    nominationCount: integer("nomination_count").notNull(),
+    status: text("status").notNull().default("pending"),
+    reviewedBy: uuid("reviewed_by").references(() => users.id),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    reviewNote: text("review_note"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("score_justifications_pending_unique").on(t.jurorId, t.categoryId).where(sql`${t.status} = 'pending'`),
+    index("score_justifications_status_idx").on(t.status),
+    check("score_justifications_status", sql`${t.status} in ('pending','approved','rejected')`),
+    check("score_justifications_length", sql`char_length(${t.body}) between 1 and 2000`),
   ],
 );
 

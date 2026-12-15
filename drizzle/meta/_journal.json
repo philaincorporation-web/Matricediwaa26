@@ -92,6 +92,13 @@
       "when": 1796145437354,
       "tag": "0012_nomination_comments",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797360112177,
+      "tag": "0013_score_justifications",
+      "breakpoints": true
     }
   ]
 }

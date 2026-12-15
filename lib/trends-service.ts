@@ -18,6 +18,7 @@ import type { AnyDb } from "./db/types";
 import type { Actor } from "./evaluation-service";
 import { activeNomination } from "./nomination-filters";
 import { computeResults } from "./results-service";
+import { notAwaitingJustification } from "./voting-rules";
 
 export const TREND_MIN_EVALUATIONS = 3;
 const SUBMITTED = ["submitted", "resubmitted"] as const;
@@ -76,6 +77,7 @@ async function batchedAverages(db: AnyDb, campaignId: string, nominationIds: str
         eq(evaluations.campaignId, campaignId),
         inArray(evaluations.nominationId, nominationIds),
         inArray(evaluations.status, [...SUBMITTED]),
+        notAwaitingJustification(),
       ),
     )
     .orderBy(evaluations.submittedAt, evaluations.id);

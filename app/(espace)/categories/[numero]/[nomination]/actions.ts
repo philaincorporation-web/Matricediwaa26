@@ -5,7 +5,7 @@ import { refresh } from "next/cache";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { EvaluationError, saveEvaluation } from "@/lib/evaluation-service";
+import { EvaluationError, JustificationRequiredError, saveEvaluation } from "@/lib/evaluation-service";
 import { declareRecusal, RecusalError } from "@/lib/recusal-service";
 import { getRequestMeta } from "@/lib/request-meta";
 import { CRITERION_CODES } from "@/lib/scoring/matrix";
@@ -16,6 +16,9 @@ export type EvaluationFormState =
       saved?: "draft" | "submitted";
       alreadySubmitted?: boolean;
       categoryCompleted?: boolean;
+      /** Mêmes notes à toutes les nominées : la soumission attend une justification. */
+      needsJustification?: { scores: Record<string, number>; count: number };
+      justificationPending?: boolean;
       at?: number;
     }
   | undefined;
@@ -31,12 +34,19 @@ export async function saveEvaluationAction(_prev: EvaluationFormState, formData:
   const mode = formData.get("intent") === "submit" ? "submit" : "draft";
   const scores = Object.fromEntries(CRITERION_CODES.map((code) => [code, formData.get(`score_${code}`)]));
   const comment = formData.get("comment");
+  const justification = formData.get("justification");
 
   try {
     const result = await saveEvaluation(
       db,
       user,
-      { nominationId: nominationId.data, scores, comment: typeof comment === "string" ? comment : null, mode },
+      {
+        nominationId: nominationId.data,
+        scores,
+        comment: typeof comment === "string" ? comment : null,
+        mode,
+        justification: typeof justification === "string" ? justification : null,
+      },
       await getRequestMeta(),
     );
     refresh();
@@ -44,9 +54,13 @@ export async function saveEvaluationAction(_prev: EvaluationFormState, formData:
       saved: mode === "submit" ? "submitted" : "draft",
       alreadySubmitted: result.alreadySubmitted,
       categoryCompleted: result.categoryCompleted,
+      justificationPending: result.justificationPending,
       at: Date.now(),
     };
   } catch (e) {
+    if (e instanceof JustificationRequiredError) {
+      return { error: e.message, needsJustification: { scores: e.scores as Record<string, number>, count: e.count }, at: Date.now() };
+    }
     if (e instanceof EvaluationError) return { error: e.message, at: Date.now() };
     throw e;
   }

@@ -8,7 +8,7 @@
 import { matchesConfirmWord } from "./confirm-word";
 import { and, count, desc, eq, inArray } from "drizzle-orm";
 import { can } from "./auth/permissions";
-import { auditLogs, campaignResults, campaigns, evaluations, notifications, users } from "./db/schema";
+import { auditLogs, campaignResults, campaigns, evaluations, notifications, scoreJustifications, users } from "./db/schema";
 import type { AnyDb } from "./db/types";
 import type { Actor, RequestMeta } from "./evaluation-service";
 
@@ -23,6 +23,9 @@ const VOTE_NOTIFICATION_TYPES = [
   "evaluation.reopened",
   "category.completed",
   "results.published",
+  "justification.submitted",
+  "justification.approved",
+  "justification.rejected",
 ];
 
 export async function votesSummary(db: AnyDb, actor: Actor) {
@@ -64,6 +67,7 @@ export async function resetAllVotes(
       .delete(campaignResults)
       .where(eq(campaignResults.campaignId, campaign.id))
       .returning({ id: campaignResults.nominationId });
+    await tx.delete(scoreJustifications).where(eq(scoreJustifications.campaignId, campaign.id));
     // Les notes, versions corrigées et brouillons partent avec les évaluations (suppression en cascade).
     const deleted = await tx
       .delete(evaluations)

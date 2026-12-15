@@ -78,9 +78,11 @@ beforeAll(async () => {
   await setSpecificCriterion(db, superAdmin, c6.categoryId, { label: "Critère test", description: null }, meta);
   await setSpecificCriterion(db, superAdmin, c2.categoryId, { label: "Critère test", description: null }, meta);
 
-  const submit = (a: Actor, n: string) => saveEvaluation(db, a, { nominationId: n, scores: FULL, comment: null, mode: "submit" }, meta);
+  const submit = (a: Actor, n: string, scores: Record<string, number> = FULL) =>
+    saveEvaluation(db, a, { nominationId: n, scores, comment: null, mode: "submit" }, meta);
   await submit(juryA, cat6[0]);
-  await submit(juryA, cat6[1]);
+  // Notes différentes : les mêmes notes partout demanderaient une justification.
+  await submit(juryA, cat6[1], { impact: 3, innovation: 3, professionalism: 4, leadership: 2, specific: 3 });
   await submit(juryB, cat6[0]);
   await saveEvaluation(db, juryA, { nominationId: cat2[0], scores: { impact: 3 }, comment: null, mode: "draft" }, meta);
 }, 60_000);

@@ -13,6 +13,7 @@ import { CountingButton, QuorumForm } from "./counting-controls";
 import { QuorumPanel } from "./quorum-panel";
 import { ReopenVoting } from "./reopen-voting";
 import { getQuorumOverview, lateJurorCounts } from "@/lib/quorum-service";
+import { countPendingJustifications } from "@/lib/justification-service";
 
 export const metadata: Metadata = { title: "Dépouillement" };
 
@@ -36,7 +37,7 @@ export default function CountingPage() {
 async function Counting() {
   const user = await requireUser();
   if (!can(user.role, "results.view")) return <AccessDenied />;
-  const [data, overview] = await Promise.all([getCounting(db, user), getQuorumOverview(db, user)]);
+  const [data, overview, pendingJustifications] = await Promise.all([getCounting(db, user), getQuorumOverview(db, user), countPendingJustifications(db)]);
   // Jurés en retard (comptes seuls) : utile pour décider de rouvrir la notation.
   const lateJurors = data?.campaign.status === "counting_authorized" ? await lateJurorCounts(db, data.campaign.id) : [];
   if (!data) return <EmptyState title="Aucune campagne configurée." />;
@@ -53,11 +54,24 @@ async function Counting() {
   const stepIndex = STEPS.findIndex((s) => s.status === campaign.status);
 
   const header = (
-    <PageHeader
-      eyebrow="Organisation"
-      title="Dépouillement"
-      description="Calculez les résultats du jury, validez-les, puis publiez-les. Le vote du public n'entre pas en compte ici."
-    />
+    <>
+      <PageHeader
+        eyebrow="Organisation"
+        title="Dépouillement"
+        description="Calculez les résultats du jury, validez-les, puis publiez-les. Le vote du public n'entre pas en compte ici."
+      />
+      {pendingJustifications > 0 && (
+        <p role="status" className="mb-6 rounded-2xl bg-champagne px-5 py-3 text-sm">
+          <strong>
+            {pendingJustifications} justification{pendingJustifications > 1 ? "s" : ""} « mêmes notes partout » en attente.
+          </strong>{" "}
+          Les votes concernés ne sont pas comptés et les résultats ne peuvent pas être validés tant qu&apos;une décision n&apos;est pas prise.{" "}
+          <Link href="/admin/justifications" className="font-semibold underline">
+            Voir les justifications
+          </Link>
+        </p>
+      )}
+    </>
   );
 
   const stepper = (
