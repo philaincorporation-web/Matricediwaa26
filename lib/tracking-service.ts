@@ -98,7 +98,7 @@ export async function getCampaignTracking(db: AnyDb, actor: Actor) {
 
   const byCategory = new Map(cats.map((c) => [c.id, { ...emptyCounter(), jurors: new Set<string>() }]));
   const byJuror = new Map(
-    jurors.map((j) => [j.id, { ...emptyCounter(), categories: new Set<string>(), lastActivityAt: null as Date | null }]),
+    jurors.map((j) => [j.id, { ...emptyCounter(), categories: new Set<string>(), lastActivityAt: null as Date | null, lastSubmittedAt: null as Date | null }]),
   );
   const totals = emptyCounter();
 
@@ -114,6 +114,7 @@ export async function getCampaignTracking(db: AnyDb, actor: Actor) {
       jur.categories.add(p.categoryId);
       const activity = p.submittedAt ?? (p.status ? p.updatedAt : null);
       if (activity && (!jur.lastActivityAt || activity > jur.lastActivityAt)) jur.lastActivityAt = activity;
+      if (!p.recused && p.submittedAt && (!jur.lastSubmittedAt || p.submittedAt > jur.lastSubmittedAt)) jur.lastSubmittedAt = p.submittedAt;
     }
     tally(totals, p);
   }
@@ -155,6 +156,12 @@ export async function getCampaignTracking(db: AnyDb, actor: Actor) {
         submitted: t.submitted,
         drafts: t.drafts,
         lastActivityAt: t.lastActivityAt,
+        /** Toutes les évaluations attendues sont soumises (une évaluation rouverte ne compte plus). */
+        complete: t.expected > 0 && t.submitted === t.expected,
+        /** Date de la dernière soumission : fin du vote quand `complete`. */
+        completedAt: t.expected > 0 && t.submitted === t.expected ? t.lastSubmittedAt : null,
+        /** Le membre a reçu toutes les catégories de la campagne. */
+        allCategories: t.categories.size === cats.length,
       };
     }),
   };

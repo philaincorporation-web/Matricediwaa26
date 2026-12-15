@@ -63,6 +63,7 @@ export const AUDIT_ACTIONS: Record<string, { label: string; group: AuditGroup; s
   "profile.avatar_deleted": { label: "Photo de profil supprimée", group: "profil" },
   "results.quorum_changed": { label: "Quorum modifié", group: "resultats", sensitive: true },
   "results.detail_viewed": { label: "Notes individuelles consultées", group: "resultats" },
+  "votes.individual_viewed": { label: "Votes du jury consultés", group: "evaluations", sensitive: true },
   "results.validated": { label: "Résultats validés", group: "resultats", sensitive: true },
   "results.validation_revoked": { label: "Validation annulée", group: "resultats", sensitive: true },
   "results.published": { label: "Résultats publiés", group: "resultats", sensitive: true },

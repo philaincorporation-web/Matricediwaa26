@@ -108,6 +108,8 @@ async function Tracking() {
         </ul>
       )}
 
+      {can(user.role, "jury.viewCompleted") && <CompletedJurors jurors={t.jurors} totalCategories={totals.categories} />}
+
       <section className="card mt-6 overflow-hidden">
         <h2 className="p-6 pb-2 text-sm font-semibold">Par catégorie</h2>
         <div className="overflow-x-auto">
@@ -212,6 +214,59 @@ async function Tracking() {
         )}
       </section>
     </>
+  );
+}
+
+type TrackedJuror = NonNullable<Awaited<ReturnType<typeof getCampaignTracking>>>["jurors"][number];
+
+/** Membres du jury qui ont soumis toutes leurs évaluations (Super Admins et présidentes). */
+function CompletedJurors({ jurors, totalCategories }: { jurors: TrackedJuror[]; totalCategories: number }) {
+  const voting = jurors.filter((j) => j.status === "active" && j.expected > 0);
+  const done = voting
+    .filter((j) => j.complete)
+    .sort((a, b) => (a.completedAt?.getTime() ?? 0) - (b.completedAt?.getTime() ?? 0));
+  const remaining = voting.length - done.length;
+
+  return (
+    <section className="card mt-6 overflow-hidden">
+      <div className="flex flex-wrap items-end justify-between gap-3 p-6 pb-2">
+        <div>
+          <h2 className="text-sm font-semibold">Ont terminé de voter</h2>
+          <p className="text-xs text-muted">Toutes leurs évaluations sont soumises, dans toutes leurs catégories.</p>
+        </div>
+        <p className="text-sm tabular-nums">
+          <strong>{done.length}</strong>
+          <span className="text-muted"> / {voting.length} membres</span>
+        </p>
+      </div>
+      {done.length === 0 ? (
+        <p className="px-6 pb-6 text-sm text-muted">Personne n&apos;a encore tout terminé.</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {done.map((j) => (
+            <li key={j.id} className="flex flex-wrap items-center gap-4 px-6 py-3">
+              <Avatar name={j.name} size={36} />
+              <div className="min-w-48 flex-1">
+                <p className="text-sm font-semibold">{j.name}</p>
+                <p className="text-xs text-muted">
+                  {j.expected} évaluation{j.expected > 1 ? "s" : ""} ·{" "}
+                  {j.allCategories
+                    ? `les ${totalCategories} catégories`
+                    : `${j.assignedCategories} catégorie${j.assignedCategories > 1 ? "s" : ""} sur ${totalCategories}`}
+                  {j.completedAt && ` · terminé le ${dateFormat.format(j.completedAt)}`}
+                </p>
+              </div>
+              <span className="pill bg-success/10 text-success">Terminé</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {done.length > 0 && remaining > 0 && (
+        <p className="border-t border-line px-6 py-3 text-xs text-muted">
+          {remaining} membre{remaining > 1 ? "s" : ""} n&apos;{remaining > 1 ? "ont" : "a"} pas encore fini.
+        </p>
+      )}
+    </section>
   );
 }
 

@@ -6,6 +6,7 @@ import { asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, describe, expect, it } from "vitest";
+import { can } from "@/lib/auth/permissions";
 import * as schema from "@/lib/db/schema";
 import { saveEvaluation, setCampaignStatus, setSpecificCriterion, type Actor } from "@/lib/evaluation-service";
 import { importReferential } from "@/lib/referential";
@@ -99,6 +100,25 @@ describe("vue d'ensemble", () => {
     const a = t.jurors.find((j) => j.id === juryA.id)!;
     expect(a).toMatchObject({ assignedCategories: 2, expected: 5, submitted: 2, drafts: 1 });
     expect(a.lastActivityAt).toBeInstanceOf(Date);
+  });
+
+  it("signale les membres qui ont terminé toutes leurs évaluations", async () => {
+    const t = (await getCampaignTracking(db, superAdmin))!;
+    const a = t.jurors.find((j) => j.id === juryA.id)!;
+    const b = t.jurors.find((j) => j.id === juryB.id)!;
+    // B : 1 évaluation attendue (récusation exclue), soumise → terminé.
+    expect(b).toMatchObject({ complete: true, allCategories: false });
+    expect(b.completedAt).toBeInstanceOf(Date);
+    // A : un brouillon et une nomination non notée → pas terminé.
+    expect(a).toMatchObject({ complete: false, completedAt: null });
+  });
+
+  it("réserve la liste des membres ayant terminé au Super Admin et aux présidentes", () => {
+    expect(can("super_admin", "jury.viewCompleted")).toBe(true);
+    expect(can("jury_president", "jury.viewCompleted")).toBe(true);
+    expect(can("jury_honorary_president", "jury.viewCompleted")).toBe(true);
+    expect(can("admin", "jury.viewCompleted")).toBe(false);
+    expect(can("juror", "jury.viewCompleted")).toBe(false);
   });
 
   it("n'expose aucune note ni aucun total", async () => {

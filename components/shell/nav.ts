@@ -42,6 +42,7 @@ export const NAV_SECTIONS: { title: string; items: NavItem[] }[] = [
     items: [
       { href: "/admin/membres", label: "Membres et comptes", icon: "users", permission: "accounts.manage" },
       { href: "/admin/suivi", label: "Suivi des évaluations", icon: "chart", permission: "progress.viewGlobal" },
+      { href: "/admin/votes", label: "Votes du jury", icon: "list", permission: "votes.viewIndividual" },
       { href: "/admin/depouillement", label: "Dépouillement", icon: "ballot", permission: "results.view" },
       { href: "/admin/journal", label: "Journal d'activité", icon: "log", permission: "audit.view" },
       { href: "/admin/campagne", label: "Paramètres de campagne", icon: "settings", permission: "campaign.manage" },

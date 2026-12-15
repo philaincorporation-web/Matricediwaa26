@@ -39,6 +39,10 @@ export const PERMISSIONS = {
   "trends.manageAccess": ["super_admin"],
   /** Voir les évaluations manquantes de chaque juré et les relancer : Super Admin uniquement. */
   "jury.remind": ["super_admin"],
+  /** Liste des membres du jury ayant terminé toutes leurs évaluations : Super Admins et présidentes. */
+  "jury.viewCompleted": DIRECTION,
+  /** Consulter les notes de chaque membre du jury, à tout moment, pour en vérifier la pertinence : Super Admin uniquement. */
+  "votes.viewIndividual": ["super_admin"],
   /** Effacer toutes les évaluations (phase de test) : Super Admin uniquement. */
   "votes.reset": ["super_admin"],
 } as const satisfies Record<string, readonly UserRole[]>;
