@@ -7,7 +7,7 @@ import { cache } from "react";
 import { db } from "@/lib/db";
 import { sessions, users, type UserRole } from "@/lib/db/schema";
 import { getRequestMeta } from "@/lib/request-meta";
-import { LOGIN_PATH, SECURE_COOKIES, SESSION_COOKIE, SESSION_TTL_MS } from "./constants";
+import { LOGIN_PATH, SECURE_COOKIES, SESSION_COOKIE, SESSION_REFRESH_MS, SESSION_TTL_MS } from "./constants";
 import { can, type Permission } from "./permissions";
 import { generateToken, hashToken } from "./tokens";
 
@@ -67,6 +67,8 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
       role: users.role,
       avatarUrl: users.avatarUrl,
       status: users.status,
+      tokenHash: sessions.tokenHash,
+      expiresAt: sessions.expiresAt,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
@@ -74,6 +76,14 @@ export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
     .limit(1);
 
   if (!row || row.status !== "active") return null;
+  // Session glissante : un membre actif n'est jamais déconnecté au milieu de son travail.
+  const now = Date.now();
+  if (row.expiresAt.getTime() - now < SESSION_TTL_MS - SESSION_REFRESH_MS) {
+    await db
+      .update(sessions)
+      .set({ expiresAt: new Date(now + SESSION_TTL_MS) })
+      .where(eq(sessions.tokenHash, row.tokenHash));
+  }
   return { id: row.id, name: row.name, email: row.email, role: row.role, avatarUrl: row.avatarUrl };
 });
 

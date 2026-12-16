@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { PresenceBar, PresenceProvider } from "@/components/presence";
+import { InstallBanner } from "@/components/install-banner";
 import { PushSync } from "@/components/pwa";
 import { NAV_SECTIONS } from "@/components/shell/nav";
 import { Sidebar } from "@/components/shell/sidebar";
@@ -21,6 +22,7 @@ export default function EspaceLayout({ children }: { children: React.ReactNode }
           <div className="mb-6 flex justify-end">
             <PresenceBar />
           </div>
+          <InstallBanner />
           {children}
         </main>
         <PushSync />

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { LOGIN_PATH, SESSION_COOKIE } from "@/lib/auth/constants";
+import { LOGIN_PATH, SECURE_COOKIES, SESSION_COOKIE, SESSION_TTL_MS } from "@/lib/auth/constants";
 
 /**
  * Vérification optimiste : redirige vers la connexion si aucun cookie de session n'est présent.
@@ -7,11 +7,21 @@ import { LOGIN_PATH, SESSION_COOKIE } from "@/lib/auth/constants";
  * revalide la session et les droits en base (lib/auth/session.ts).
  */
 export function proxy(request: NextRequest) {
-  if (!request.cookies.has(SESSION_COOKIE)) {
+  const token = request.cookies.get(SESSION_COOKIE)?.value;
+  if (!token) {
     const url = new URL(LOGIN_PATH, request.url);
     return NextResponse.redirect(url);
   }
-  return NextResponse.next();
+  // Session glissante : le cookie est prolongé à chaque visite (la validité réelle reste contrôlée en base).
+  const response = NextResponse.next();
+  response.cookies.set(SESSION_COOKIE, token, {
+    httpOnly: true,
+    secure: SECURE_COOKIES,
+    sameSite: "lax",
+    path: "/",
+    expires: new Date(Date.now() + SESSION_TTL_MS),
+  });
+  return response;
 }
 
 export const config = {
