@@ -138,7 +138,8 @@ async function globalProgress(campaignId: string): Promise<Progress> {
     .from(nominations)
     .innerJoin(categories, eq(categories.id, nominations.categoryId))
     .innerJoin(juryAssignments, eq(juryAssignments.categoryId, nominations.categoryId))
-    .innerJoin(users, and(eq(users.id, juryAssignments.userId), eq(users.status, "active")))
+    // Seuls les membres qui votent sont attendus : un Super Admin affecté à une catégorie ne vote pas.
+    .innerJoin(users, and(eq(users.id, juryAssignments.userId), eq(users.status, "active"), inArray(users.role, [...VOTING_ROLES])))
     .leftJoin(
       juryRecusals,
       and(eq(juryRecusals.nominationId, nominations.id), eq(juryRecusals.userId, juryAssignments.userId)),
