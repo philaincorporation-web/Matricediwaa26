@@ -2,7 +2,7 @@
  * Règles de sérieux du vote — sans dépendance à Next.js (testées sur PGlite).
  *
  * 1. Rappel des éléments du dossier pas encore ouverts (fiche technique, pièces) : recommandé, non bloquant.
- * 2. Une catégorie commencée doit être terminée avant d'en commencer une autre.
+ * 2. Rappel des catégories commencées et pas encore terminées : non bloquant.
  * 3. Les mêmes notes données à toutes les nominées d'une catégorie demandent une justification,
  *    validée par une présidente ou un Super Admin ; en attendant, ces votes ne comptent pas.
  */
@@ -53,13 +53,13 @@ export async function missingDossierItems(db: AnyDb | AnyTx, userId: string, nom
   return missing;
 }
 
-/* ───────────── 2. Une catégorie à la fois ───────────── */
+/* ───────────── 2. Catégories en cours ───────────── */
 
 export type OpenCategory = { id: string; number: number; name: string; done: number; total: number; href: string };
 
 /**
  * Catégories que le membre a commencées (au moins une évaluation, même en brouillon) sans les avoir terminées
- * (toutes ses nominées à noter soumises). Tant que la liste n'est pas vide, seules ces catégories lui sont ouvertes.
+ * (toutes ses nominées à noter soumises). Simple rappel : les autres catégories restent ouvertes.
  */
 export async function unfinishedCategories(db: AnyDb | AnyTx, userId: string): Promise<OpenCategory[]> {
   const rows = await db
@@ -92,22 +92,6 @@ export async function unfinishedCategories(db: AnyDb | AnyTx, userId: string): P
       total: r.total,
       href: r.firstTodo ? `/categories/${r.number}/${r.firstTodo}` : `/categories/${r.number}`,
     }));
-}
-
-/** null si le membre peut travailler dans cette catégorie ; sinon les catégories qu'il doit d'abord terminer. */
-export async function categoryLock(db: AnyDb | AnyTx, userId: string, categoryId: string): Promise<OpenCategory[] | null> {
-  const open = await unfinishedCategories(db, userId);
-  if (open.length === 0 || open.some((c) => c.id === categoryId)) return null;
-  return open;
-}
-
-const pad = (n: number) => String(n).padStart(2, "0");
-
-export function lockMessage(open: OpenCategory[]) {
-  const names = open.map((c) => `${pad(c.number)} (${c.name})`).join(", ");
-  return open.length > 1
-    ? `Terminez d'abord les catégories que vous avez commencées : ${names}. Une catégorie se termine quand toutes ses nominées sont notées et soumises.`
-    : `Terminez d'abord la catégorie ${names} : il vous reste ${open[0].total - open[0].done} nominée${open[0].total - open[0].done > 1 ? "s" : ""} à noter et soumettre.`;
 }
 
 /* ───────────── 3. Mêmes notes à toutes les nominées ───────────── */

@@ -20,8 +20,7 @@ import {
   nextCategoryHref,
 } from "@/lib/evaluation-service";
 import { ownPendingJustification } from "@/lib/justification-service";
-import { categoryLock, lockMessage, missingDossierItems } from "@/lib/voting-rules";
-import { CategoryLockCard } from "../../category-lock";
+import { missingDossierItems } from "@/lib/voting-rules";
 import { GROUP_LABELS, groupOf } from "@/lib/scoring/matrix";
 import { ownRecusal, RECUSAL_REASON_MAX, RECUSAL_REASON_MIN } from "@/lib/recusal-service";
 import { consultationSummary, getDossier } from "@/lib/dossier-service";
@@ -68,9 +67,6 @@ async function Evaluation({ params }: { params: Params }) {
   const categoryLabel = `Catégorie ${String(category.number).padStart(2, "0")}`;
   // Jurés et présidentes votent : grille de saisie et récusation.
   const isJuror = isVotingRole(user.role);
-  // Une catégorie à la fois : un juré ne peut pas ouvrir une autre catégorie tant que la sienne n'est pas terminée.
-  const lock = isJuror ? await categoryLock(db, user.id, category.id) : null;
-  if (lock && user.role === "juror") return <CategoryLockCard open={lock} />;
   const [recusal, dossier, nextCategory, progress, missingItems, pendingJustification] = await Promise.all([
     isJuror ? ownRecusal(db, user, ctx.nominationId) : null,
     getDossier(db, user, ctx.nominationId),
@@ -259,7 +255,7 @@ async function Evaluation({ params }: { params: Params }) {
           status={(ctx.evaluation?.status as "draft" | "submitted" | "resubmitted" | "reopened" | undefined) ?? "todo"}
           submittedAt={ctx.evaluation?.submittedAt?.toISOString() ?? null}
           officialTotal={ctx.evaluation?.totalScore ?? null}
-          blockedReason={isJuror ? (accessMessage(ctx.access) ?? (lock ? lockMessage(lock) : null)) : null}
+          blockedReason={isJuror ? (accessMessage(ctx.access)) : null}
           readOnlyForStaff={!isJuror}
           nextHref={ctx.next ? `/categories/${category.number}/${ctx.next.id}` : `/categories/${category.number}`}
           nextCategoryHref={nextCategory?.href ?? null}

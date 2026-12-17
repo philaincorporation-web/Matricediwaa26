@@ -70,7 +70,7 @@ describe("grille par famille", () => {
 
   it("recalcule les évaluations déjà soumises avec la grille de leur famille, sans toucher aux notes", async () => {
     // Simule une évaluation enregistrée avec l'ancienne grille unique (74 en Influence au lieu de 73).
-    // Un autre membre : le premier n'a pas terminé la catégorie 08 (une catégorie à la fois).
+    // Un autre membre : le premier n'a pas terminé la catégorie 08.
     const r = await saveEvaluation(db, juror2, { nominationId: cat[6].noms[0], scores: FULL, comment: null, mode: "submit" }, meta);
     const [ev] = await db.select().from(evaluations).where(eq(evaluations.nominationId, cat[6].noms[0]));
     expect(r).toMatchObject({ total: 73 });

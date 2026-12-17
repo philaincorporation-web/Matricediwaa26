@@ -51,10 +51,8 @@ async function CategoryGrid() {
 
   const groups = groupByFamily(items);
   const showHeadings = groups.some((g) => g.family);
-  // Une catégorie à la fois : tant qu'une catégorie commencée n'est pas terminée, les autres sont verrouillées.
+  // Rappel des catégories commencées et pas encore terminées ; les autres restent ouvertes.
   const open = isJuror && user ? await unfinishedCategories(db, user.id) : [];
-  const openIds = new Set(open.map((c) => c.id));
-  const isLocked = (id: string) => open.length > 0 && !openIds.has(id);
 
   return (
     <div className="space-y-10">
@@ -75,14 +73,12 @@ async function CategoryGrid() {
     <ul className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
       {group.items.map((c) => {
         const complete = isCategoryComplete(c);
-        const locked = isLocked(c.id) && !complete;
-        const status = complete ? "Terminée" : locked ? "Verrouillée" : c.submittedCount > 0 ? "En cours" : "À commencer";
+        const status = complete ? "Terminée" : c.submittedCount > 0 ? "En cours" : "À commencer";
         return (
           <li key={c.id}>
             <Link
               href={`/categories/${c.number}`}
-              aria-disabled={locked || undefined}
-              className={`card group flex h-full flex-col gap-4 p-5 transition-transform hover:-translate-y-0.5 ${locked ? "opacity-55" : ""}`}
+              className="card group flex h-full flex-col gap-4 p-5 transition-transform hover:-translate-y-0.5"
             >
               <div className="flex items-start gap-3">
                 <span className="text-3xl font-extrabold leading-none text-gold-ink tabular-nums">

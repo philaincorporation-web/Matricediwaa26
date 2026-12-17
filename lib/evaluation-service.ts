@@ -25,7 +25,7 @@ import {
   type UserRole,
 } from "./db/schema";
 import { activeNomination, inCurrentCampaign } from "./nomination-filters";
-import { categoryLock, identicalScoresInCategory, lockMessage } from "./voting-rules";
+import { identicalScoresInCategory } from "./voting-rules";
 import type { AnyDb, AnyTx } from "./db/types";
 import { computeEvaluation, isValidScore, type Scores } from "./scoring/compute";
 import {
@@ -315,9 +315,6 @@ export async function saveEvaluation(db: AnyDb, actor: Actor, input: SaveInput, 
       .where(and(eq(juryRecusals.userId, actor.id), eq(juryRecusals.nominationId, input.nominationId)));
     const access = evaluationAccess(actor, ctx.campaign, Boolean(recusal), true);
     if (!access.canEvaluate) throw new EvaluationError(ACCESS_MESSAGES[access.reason]);
-    // Une catégorie à la fois : celle qui est commencée doit être terminée avant d'en commencer une autre.
-    const lock = await categoryLock(tx, actor.id, ctx.category.id);
-    if (lock) throw new EvaluationError(lockMessage(lock));
 
     const criteria = await loadCriteria(tx, ctx.campaign.id, ctx.category);
     const result = computeEvaluation(scores, criteria);

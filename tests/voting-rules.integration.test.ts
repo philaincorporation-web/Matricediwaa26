@@ -1,5 +1,5 @@
 /**
- * Règles de sérieux du vote : dossier ouvert avant de soumettre, une catégorie à la fois,
+ * Règles de sérieux du vote : rappels non bloquants (dossier, catégories en cours),
  * justification des mêmes notes partout (validée ou refusée par la direction du jury).
  */
 import { PGlite } from "@electric-sql/pglite";
@@ -8,7 +8,7 @@ import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as schema from "@/lib/db/schema";
-import { DossierError, FICHE_TARGET, openDossierTarget } from "@/lib/dossier-service";
+import { FICHE_TARGET, openDossierTarget } from "@/lib/dossier-service";
 import {
   EvaluationError,
   JustificationRequiredError,
@@ -100,23 +100,18 @@ describe("dossier à ouvrir : rappel, non bloquant", () => {
   });
 });
 
-describe("une catégorie à la fois", () => {
-  it("bloque une autre catégorie tant que celle qui est commencée n'est pas terminée", async () => {
+describe("catégories en cours : rappel, non bloquant", () => {
+  it("liste la catégorie commencée sans bloquer les autres", async () => {
     expect((await unfinishedCategories(db, juror.id)).map((c) => c.id)).toEqual([cat6.id]);
-    await expect(draft(juror, cat2.ids[0])).rejects.toThrow(/Terminez d'abord la catégorie 06/);
-    await expect(openDossierTarget(db, juror, cat6.ids[0], FICHE_TARGET)).resolves.toBeTruthy();
-  });
-
-  it("empêche un juré d'ouvrir les pièces d'une catégorie verrouillée", async () => {
     await db.insert(nominationDossiers).values({ nominationId: cat2.ids[0], ficheDocId: "fiche-doc-cat2-0123456789" });
-    await expect(openDossierTarget(db, juror, cat2.ids[0], FICHE_TARGET)).rejects.toBeInstanceOf(DossierError);
-  });
-
-  it("ouvre les autres catégories une fois la catégorie terminée", async () => {
-    await submit(juror, cat6.ids[1], SAME);
-    expect(await unfinishedCategories(db, juror.id)).toEqual([]);
     await expect(openDossierTarget(db, juror, cat2.ids[0], FICHE_TARGET)).resolves.toBeTruthy();
     await expect(draft(juror, cat2.ids[1])).resolves.toMatchObject({ status: "draft" });
+    expect((await unfinishedCategories(db, juror.id)).map((c) => c.id)).toEqual([cat2.id, cat6.id]);
+  });
+
+  it("retire une catégorie du rappel une fois terminée", async () => {
+    await submit(juror, cat6.ids[1], SAME);
+    expect((await unfinishedCategories(db, juror.id)).map((c) => c.id)).toEqual([cat2.id]);
   });
 });
 
@@ -190,7 +185,7 @@ describe("mêmes notes à toutes les nominées", () => {
       .from(notifications)
       .where(and(eq(notifications.userId, president.id), eq(notifications.type, "justification.rejected")));
     expect(note.body).toMatch(/très différents/);
-    // La catégorie redevient « en cours » : elle doit être terminée avant toute autre.
+    // La catégorie redevient « en cours » : elle réapparaît dans le rappel.
     expect((await unfinishedCategories(db, president.id)).map((c) => c.id)).toEqual([cat6.id]);
   });
 
